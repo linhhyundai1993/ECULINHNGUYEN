@@ -111,7 +111,7 @@ input.code{font-size:18px;font-weight:700}
 <section id="pStock" class="card" hidden>
   <div class="bar">
     <input id="q" type="search" placeholder="Tìm theo mã hoặc tên… (vd: 0433, J379)" autocomplete="off">
-    <button class="ghost" id="copyCsv" type="button">Sao chép CSV</button>
+    <button class="ghost" id="xlsB" type="button">Xuất Excel</button>
     <button class="ghost" id="bk" type="button">Sao lưu / Khôi phục</button>
   </div>
   <ul class="rows" id="list"></ul>
@@ -303,7 +303,7 @@ const pend={};let oseq=0;
 window.__ocrDone=(id,r)=>{const p=pend[id];if(!p)return;delete pend[id];if(r&&r.error)p.rej(new Error(r.error));else p.res((r&&r.text)||'')};
 function nread(c){return new Promise((res,rej)=>{const id='o'+(++oseq);pend[id]={res,rej};
   setTimeout(()=>{if(pend[id]){delete pend[id];rej(new Error('timeout'))}},15000);NOCR.read(id,c.toDataURL('image/jpeg',.9))})}
-function ocrWorker(){if(NOCR)return Promise.resolve({native:true});if(W)return Promise.resolve(W);if(Wp)return Wp;const u=p=>new URL(p,location.href).href;
+function ocrWorker(){if(NOCR)return Promise.resolve({native:true});if(W)return Promise.resolve(W);if(!window.Tesseract)return Promise.reject(new Error('no ocr'));if(Wp)return Wp;const u=p=>new URL(p,location.href).href;
   Wp=limit(Tesseract.createWorker('eng',1,{workerPath:u('worker.min.js'),corePath:u('tesseract-core-simd-lstm.wasm.js'),langPath:u('lang'),workerBlobURL:false,gzip:false,cacheMethod:'none'}),60000)
     .then(async w=>{await w.setParameters({tessedit_pageseg_mode:'11',user_defined_dpi:'300'});W=w;return w})
     .catch(e=>{Wp=null;throw e});return Wp}
@@ -529,11 +529,30 @@ function openDetail(k){
 }
 $('#list').onclick=e=>{const li=e.target.closest('li[data-k]');if(li)openDetail(li.dataset.k)};
 $('#q').addEventListener('input',drawStock);$('#q2').addEventListener('input',drawLog);
-$('#copyCsv').onclick=async()=>{
-  const rows=[['Ma','Ten','Hang','Ton kho','Gia nhap (RMB)','Gia ban (VND)','Gia tri ton (RMB)']].concat(Object.values(S.prods).map(p=>[p.code,p.name,p.brand,p.qty,p.price||0,p.sell||0,(p.qty||0)*(p.price||0)]));
-  const csv=rows.map(r=>r.map(v=>'"'+String(v??'').replace(/"/g,'""')+'"').join(',')).join('\n');
-  toast(await copyText(csv)?'Đã sao chép, dán vào Excel/Sheets':'Không sao chép được')
-};
+/* xuất file Excel (.xlsx): trang Tồn kho + trang Lịch sử */
+let xlsLib=null;
+function loadXlsx(){if(window.XLSX)return Promise.resolve(window.XLSX);if(xlsLib)return xlsLib;
+  xlsLib=new Promise((res,rej)=>{const sc=document.createElement('script');sc.src='xlsx.full.min.js';sc.onload=()=>res(window.XLSX);sc.onerror=()=>{xlsLib=null;rej(new Error('lib'))};document.head.appendChild(sc)});return xlsLib}
+$('#xlsB').onclick=async()=>{
+  const b=$('#xlsB');b.disabled=true;b.textContent='Đang tạo file…';
+  try{const X=await loadXlsx();const wb=X.utils.book_new();
+    const ps=Object.values(S.prods).sort((a,b)=>a.code.localeCompare(b.code));
+    const inv=[['Mã hàng','Tên hàng','Hãng','Tồn kho (cái)','Giá nhập 1 cái (¥)','Giá bán 1 cái (đ)','Giá trị tồn (¥)','Cập nhật']]
+      .concat(ps.map(p=>[p.code,p.name||'',p.brand||'',p.qty||0,p.price||0,p.sell||0,Math.round((p.qty||0)*(p.price||0)*100)/100,p.updated?tm(p.updated):'']));
+    inv.push([],['Tổng','',ps.length+' mã',ps.reduce((s,p)=>s+(p.qty||0),0),'','',Math.round(ps.reduce((s,p)=>s+(p.qty||0)*(p.price||0),0)*100)/100,'']);
+    const w1=X.utils.aoa_to_sheet(inv);w1['!cols']=[{wch:20},{wch:26},{wch:12},{wch:12},{wch:16},{wch:16},{wch:16},{wch:18}];
+    X.utils.book_append_sheet(wb,w1,'Tồn kho');
+    const log=[['Thời gian','Loại','Mã hàng','Tên hàng','Số lượng','Giá nhập 1 cái (¥)','Giá bán 1 cái (đ)','Còn lại sau','Ghi chú']]
+      .concat(S.moves.map(m=>[tm(m.ts),m.type==='in'?'Nhập':'Xuất',m.code,m.name||'',m.qty,m.type==='in'?(m.price||0):'',m.type==='out'?(m.sell||0):'',m.after,m.note||'']));
+    const w2=X.utils.aoa_to_sheet(log);w2['!cols']=[{wch:18},{wch:6},{wch:20},{wch:24},{wch:9},{wch:16},{wch:16},{wch:11},{wch:28}];
+    X.utils.book_append_sheet(wb,w2,'Lịch sử');
+    const d=new Date(),pad=n=>String(n).padStart(2,'0'),name=`Kho-phu-tung-${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}.xlsx`;
+    const mime='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+    if(window.NativeFile){const r=String(window.NativeFile.save(name,X.write(wb,{bookType:'xlsx',type:'base64'}),mime)||'');
+      if(r.startsWith('ERR'))toast('Không lưu được file: '+r.slice(4));else toast(r?'Đã lưu vào '+r+'. Chọn app để gửi file.':'Chọn app để gửi file Excel.')}
+    else{X.writeFile(wb,name);toast('Đã tạo file '+name)}
+  }catch(e){toast('Không tạo được file Excel')}
+  b.disabled=false;b.textContent='Xuất Excel'};
 
 /* ---------- tab ---------- */
 function setTab(t){

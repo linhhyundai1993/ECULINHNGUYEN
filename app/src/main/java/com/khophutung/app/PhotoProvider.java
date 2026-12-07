@@ -24,17 +24,33 @@ public class PhotoProvider extends ContentProvider {
 
     @Override public boolean onCreate() { return true; }
 
+    /** content://.../export/<tên file>: file Excel vừa xuất (chỉ đọc) */
+    private File exportFile(Uri uri) {
+        java.util.List<String> seg = uri.getPathSegments();
+        if (seg.size() == 2 && "export".equals(seg.get(0)) && !seg.get(1).contains("..") && !seg.get(1).contains("/"))
+            return new File(new File(getContext().getCacheDir(), "export"), seg.get(1));
+        return null;
+    }
+
     @Override
     public ParcelFileDescriptor openFile(Uri uri, String mode) throws FileNotFoundException {
+        File ex = exportFile(uri);
+        if (ex != null) return ParcelFileDescriptor.open(ex, ParcelFileDescriptor.MODE_READ_ONLY);
         return ParcelFileDescriptor.open(photoFile(getContext()), ParcelFileDescriptor.parseMode(mode));
     }
 
-    @Override public String getType(Uri uri) { return "image/jpeg"; }
+    @Override public String getType(Uri uri) {
+        File ex = exportFile(uri);
+        if (ex != null) return "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+        return "image/jpeg";
+    }
 
     @Override
     public Cursor query(Uri uri, String[] proj, String sel, String[] args, String sort) {
         MatrixCursor c = new MatrixCursor(new String[]{ OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE });
-        c.addRow(new Object[]{ "label.jpg", photoFile(getContext()).length() });
+        File ex = exportFile(uri);
+        if (ex != null) c.addRow(new Object[]{ ex.getName(), ex.length() });
+        else c.addRow(new Object[]{ "label.jpg", photoFile(getContext()).length() });
         return c;
     }
 

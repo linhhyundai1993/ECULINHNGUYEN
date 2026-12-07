@@ -3,7 +3,11 @@ package com.khophutung.app;
 import android.Manifest;
 import android.app.Activity;
 import android.content.ClipData;
+import android.content.ContentValues;
 import android.content.Intent;
+import android.os.Environment;
+import java.io.FileOutputStream;
+import java.io.OutputStream;
 import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
@@ -68,6 +72,53 @@ public class MainActivity extends Activity {
         }
     }
 
+    /** Lưu file (Excel) vào thư mục Download và mở bảng chia sẻ (Zalo, Gmail, Drive...). */
+    public class FileBridge {
+        @JavascriptInterface
+        public String save(String name, String b64, final String mime) {
+            try {
+                name = name.replaceAll("[^A-Za-z0-9._-]", "_");
+                byte[] data = Base64.decode(b64, Base64.DEFAULT);
+                File dir = new File(getCacheDir(), "export");
+                dir.mkdirs();
+                File f = new File(dir, name);
+                FileOutputStream o = new FileOutputStream(f);
+                o.write(data);
+                o.close();
+                String saved = "";
+                if (Build.VERSION.SDK_INT >= 29) {
+                    try {
+                        ContentValues v = new ContentValues();
+                        v.put(MediaStore.MediaColumns.DISPLAY_NAME, name);
+                        v.put(MediaStore.MediaColumns.MIME_TYPE, mime);
+                        v.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS);
+                        Uri u = getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, v);
+                        if (u != null) {
+                            OutputStream os = getContentResolver().openOutputStream(u);
+                            os.write(data);
+                            os.close();
+                            saved = "Download/" + name;
+                        }
+                    } catch (Exception e) { }
+                }
+                final Uri share = Uri.parse("content://" + PhotoProvider.AUTHORITY + "/export/" + name);
+                runOnUiThread(new Runnable() { public void run() {
+                    try {
+                        Intent it = new Intent(Intent.ACTION_SEND);
+                        it.setType(mime);
+                        it.putExtra(Intent.EXTRA_STREAM, share);
+                        it.setClipData(ClipData.newRawUri("excel", share));
+                        it.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                        startActivity(Intent.createChooser(it, "Gửi file Excel"));
+                    } catch (Exception e) { }
+                }});
+                return saved;
+            } catch (Exception e) {
+                return "ERR:" + e.getMessage();
+            }
+        }
+    }
+
     private void send(String id, String text, String err) {
         try {
             JSONObject o = new JSONObject();
@@ -92,6 +143,7 @@ public class MainActivity extends Activity {
         web = new WebView(this);
         setContentView(web);
         web.addJavascriptInterface(new OcrBridge(), "NativeOcr");
+        web.addJavascriptInterface(new FileBridge(), "NativeFile");
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
