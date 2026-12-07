@@ -36,6 +36,9 @@ h1{font-size:clamp(28px,6vw,40px);line-height:1.05;margin:0;font-weight:800}
 .prow{display:flex;gap:12px;align-items:center}
 .low{background:var(--out);color:#fff;font-size:12px;font-weight:700;padding:1px 7px;border-radius:5px;margin-left:6px;white-space:nowrap}
 #lowB[hidden]{display:none}
+.seg{display:flex;gap:6px;margin-bottom:12px}.seg button{flex:1;min-height:48px;border:1.5px solid var(--rule);background:var(--card);border-radius:10px;font-weight:700}
+.seg button[data-lt=in][aria-selected=true]{background:var(--in);border-color:var(--in);color:#fff}.seg button[data-lt=out][aria-selected=true]{background:var(--out);border-color:var(--out);color:#fff}
+#lsum{flex-direction:column;align-items:flex-start;gap:2px}#lsum .big{font-size:clamp(24px,7vw,34px);font-weight:800;line-height:1.1;font-variant-numeric:tabular-nums}
 .tbl{width:100%;border-collapse:collapse;font-size:14px}.tbl th,.tbl td{padding:6px 4px;border-bottom:1px solid var(--rule);text-align:right;white-space:nowrap}.tbl th:first-child,.tbl td:first-child{text-align:left;white-space:normal}
 .stats b{display:block;font-size:clamp(20px,5vw,28px);line-height:1.1;font-variant-numeric:tabular-nums;white-space:nowrap}
 .stats span{font-size:13px;color:var(--mut)}
@@ -128,7 +131,12 @@ input.code{font-size:18px;font-weight:700}
   <ul class="rows" id="list"></ul>
 </section>
 <section id="pLog" class="card" hidden>
-  <div class="bar"><input id="q2" type="search" placeholder="Lọc lịch sử theo mã…" autocomplete="off"></div>
+  <div class="seg" role="tablist"><button type="button" data-lt="in">Nhập hàng</button><button type="button" data-lt="out" aria-selected="true">Xuất hàng</button></div>
+  <div class="bar"><input id="q2" type="search" placeholder="Tìm mã, tên hàng, tên khách…" autocomplete="off"></div>
+  <div class="bar"><div style="flex:1 1 140px"><label for="lm">Tháng</label><input id="lm" type="month"></div>
+    <div style="flex:1 1 140px"><label for="ld">Hoặc đúng ngày</label><input id="ld" type="date"></div>
+    <button type="button" class="ghost" id="lclr" style="align-self:flex-end">Xoá lọc</button></div>
+  <div class="have" id="lsum" style="margin-bottom:12px"></div>
   <ul class="rows" id="logList"></ul>
 </section>
 
@@ -622,10 +630,25 @@ function drawStock(){
 }
 function moveRow(m){return `<li style="cursor:default"><div><div class="c code"><span class="tag ${m.type}">${m.type==='in'?'NHẬP':'XUẤT'}</span>${esc(m.code)}</div><div class="n">${esc(tm(m.ts))}${m.cust?' · Khách: <b>'+esc(m.cust)+'</b>':''}${m.note?' · '+esc(m.note):''}</div></div>
   <div class="q">${m.type==='in'?'+':'−'}${fmt(m.qty)}<small>${m.type==='in'&&m.price?'nhập '+fmtY(m.price)+' ¥'+(m.rate?' (tỷ giá '+fmt(m.rate)+')':'')+' · ':''}${m.type==='out'&&m.sell?'bán '+fmt(m.sell)+' VND · ':''}còn ${fmt(m.after)}</small></div></li>`}
+/* lịch sử: chia Nhập / Xuất, tìm theo mã-tên-khách, lọc theo tháng hoặc ngày, tổng tiền */
+let LT='out';
 function drawLog(){
-  const q=$('#q2').value.trim(),k=key(q),ms=S.moves.filter(m=>!k||m.key.includes(k)).slice(0,300);
-  $('#logList').innerHTML=ms.length?ms.map(moveRow).join(''):'<li class="empty" style="display:block;cursor:default">Chưa có giao dịch.</li>';
+  const lm=$('#lm'),ld=$('#ld');if(!lm.value&&!ld.value&&!lm.dataset.init){lm.dataset.init=1;const d=new Date();lm.value=d.getFullYear()+'-'+pad2(d.getMonth()+1)}
+  document.querySelectorAll('.seg button').forEach(b=>b.setAttribute('aria-selected',b.dataset.lt===LT));
+  const q=$('#q2').value.trim(),k=key(q),ql=q.toLowerCase();let from=-Infinity,to=Infinity,label='tất cả thời gian';
+  if(ld.value){const [y,m,d]=ld.value.split('-').map(Number);from=new Date(y,m-1,d).getTime();to=new Date(y,m-1,d+1).getTime();label='ngày '+pad2(d)+'/'+pad2(m)+'/'+y}
+  else if(lm.value){const [y,m]=lm.value.split('-').map(Number);from=new Date(y,m-1,1).getTime();to=new Date(y,m,1).getTime();label='tháng '+pad2(m)+'/'+y}
+  const ms=S.moves.filter(m=>m.type===LT&&m.ts>=from&&m.ts<to&&(!q||(k&&m.key.includes(k))||(m.name||'').toLowerCase().includes(ql)||(m.cust||'').toLowerCase().includes(ql)));
+  const n=ms.reduce((s,m)=>s+m.qty,0);
+  if(LT==='out'){const rev=ms.reduce((s,m)=>s+m.qty*(m.sell||0),0);
+    $('#lsum').innerHTML=`<span>Tổng tiền bán ${esc(label)}${q?' · “'+esc(q)+'”':''}</span><span class="big" style="color:var(--out)">${fmt(rev)} VND</span><span style="color:var(--mut)">${fmt(n)} cái · ${fmt(ms.length)} lần xuất · ${fmt(new Set(ms.filter(m=>m.cust).map(m=>m.cust)).size)} khách</span>`}
+  else{const y=ms.reduce((s,m)=>s+m.qty*(m.price||0),0),v=ms.reduce((s,m)=>s+(m.rate?m.qty*(m.price||0)*m.rate:0),0),miss=ms.some(m=>m.price&&!m.rate);
+    $('#lsum').innerHTML=`<span>Tổng tiền nhập ${esc(label)}${q?' · “'+esc(q)+'”':''}</span><span class="big" style="color:var(--in)">${fmtY(y)} ¥</span><span style="color:var(--mut)">≈ ${fmt(v)} VND theo tỷ giá ngày nhập${miss?' (có lần nhập chưa ghi tỷ giá)':''} · ${fmt(n)} cái · ${fmt(ms.length)} lần nhập</span>`}
+  $('#logList').innerHTML=ms.length?ms.slice(0,500).map(moveRow).join(''):`<li class="empty" style="display:block;cursor:default">Không có lần ${LT==='out'?'xuất':'nhập'} nào trong ${esc(label)}.</li>`;
 }
+document.querySelector('.seg').onclick=e=>{const b=e.target.closest('[data-lt]');if(b){LT=b.dataset.lt;drawLog()}};
+$('#lm').addEventListener('change',()=>{$('#ld').value='';drawLog()});$('#ld').addEventListener('change',drawLog);
+$('#lclr').onclick=()=>{$('#q2').value='';$('#ld').value='';$('#lm').value='';$('#lm').dataset.init=1;drawLog()};
 function stats(){
   const ps=Object.values(S.prods);
   $('#stSku').textContent=fmt(ps.length);
