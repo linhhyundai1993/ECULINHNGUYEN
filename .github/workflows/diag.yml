@@ -1,4 +1,4 @@
-name: Diag Firebase
+name: Diag rate
 on:
   push:
     branches: [diag]
@@ -6,11 +6,10 @@ jobs:
   diag:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-      - run: pip install playwright && python -m playwright install --with-deps chromium
-      - name: E2E
+      - name: Rates
         run: |
-          cd diag && (python -m http.server 8000 >/dev/null 2>&1 &) && sleep 1 && python -u e2e.py
+          D=$(TZ=Asia/Ho_Chi_Minh date +%F)
+          echo "== VCB JSON"; curl -s -m 20 -A "Mozilla/5.0 (Linux; Android 13)" "https://www.vietcombank.com.vn/api/exchangerates?date=$D" | head -c 1500; echo
+          echo "== VCB XML"; curl -s -m 20 -A "Mozilla/5.0 (Linux; Android 13)" "https://portal.vietcombank.com.vn/Usercontrols/TVPortal.TyGia/pXML.aspx" | grep -i -E "CNY|DateTime|Source" | head -5; echo
+          echo "== ER API"; curl -s -m 20 "https://open.er-api.com/v6/latest/CNY" | python3 -c "import sys,json;d=json.load(sys.stdin);print(d.get('result'),d.get('time_last_update_utc'),d.get('rates',{}).get('VND'))"
+          echo "== fawaz"; curl -s -m 20 "https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@latest/v1/currencies/cny.json" | python3 -c "import sys,json;d=json.load(sys.stdin);print(d.get('date'),d['cny'].get('vnd'))"
