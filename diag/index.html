@@ -1,0 +1,704 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Kho phụ tùng</title>
+<style>
+/* VOICE: practical warehouse counter, calm and fast, big touch targets.
+   IDEA: the white part label stuck on every box — black code, thin rules, one red mark.
+   PICTURE: the camera card showing the photo and the codes read off it, at the top.
+   COLOUR and TYPE: label white, ink black, import blue, export red; Be Vietnam Pro + JetBrains Mono for codes.
+   LAYOUT: stock totals strip, four tabs, one calm column; stock list as label rows. */
+:root{color-scheme:light dark;--bg:light-dark(#eef0ec,#111312);--card:light-dark(#fff,#1b1e1c);--ink:light-dark(#121413,#eef0ec);--mut:light-dark(#5d635f,#a2a9a4);--rule:light-dark(#d5d9d4,#2e3330);--in:light-dark(#0b57d0,#7aa7ff);--out:light-dark(#d4251c,#ff7a6e);--inbg:light-dark(#e7efff,#16223a);--outbg:light-dark(#fdeceb,#3a1b19)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Roboto,system-ui,sans-serif;overflow-x:clip}
+.wrap{max-width:860px;margin:0 auto;padding:0 max(3vw,12px,env(safe-area-inset-right)) calc(80px + env(safe-area-inset-bottom))}
+.code{font-family:"Roboto Mono",ui-monospace,monospace;letter-spacing:.02em}
+button,input,select,textarea{font:inherit;font-size:16px;color:inherit}
+button{cursor:pointer}:focus-visible{outline:3px solid var(--in);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<style>
+.top{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:18px 0 14px;border-bottom:3px solid var(--ink)}
+h1{font-size:clamp(28px,6vw,40px);line-height:1.05;margin:0;font-weight:800}
+.mode{font-size:14px;color:var(--ink);background:var(--card);border:1.5px solid var(--rule);border-radius:20px;min-height:40px;padding:0 14px;font-weight:600;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mode.on{border-color:var(--in);color:var(--in)}.mode.warn{border-color:var(--out);color:var(--out)}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1px;background:var(--rule);border-bottom:1px solid var(--rule)}
+.stats div{background:var(--bg);padding:10px 4px}
+.stats b{display:block;font-size:clamp(20px,5vw,28px);line-height:1.1;font-variant-numeric:tabular-nums;white-space:nowrap}
+.stats span{font-size:13px;color:var(--mut)}
+.tabs{display:flex;gap:6px;padding:12px 0;position:sticky;top:0;background:var(--bg);z-index:5;overflow-x:auto}
+.tabs button{flex:1 0 auto;min-height:46px;padding:0 14px;border:1.5px solid var(--rule);background:var(--card);border-radius:10px;font-weight:600}
+.tabs button[aria-selected=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.tabs button[data-t=in][aria-selected=true]{background:var(--in);border-color:var(--in);color:#fff}
+.tabs button[data-t=out][aria-selected=true]{background:var(--out);border-color:var(--out);color:#fff}
+</style>
+<header class="top">
+  <h1>Kho phụ tùng</h1>
+  <button type="button" class="mode" id="mode">Đang kết nối…</button>
+</header>
+<div class="stats">
+  <div><b id="stSku">0</b><span>mã hàng</span></div>
+  <div><b id="stQty">0</b><span>cái trong kho</span></div>
+  <div><b id="stVal">0</b><span id="stValL">giá trị tồn (giá nhập)</span></div>
+</div>
+<nav class="tabs" role="tablist">
+  <button data-t="in" aria-selected="true">Nhập hàng</button>
+  <button data-t="out" aria-selected="false">Xuất hàng</button>
+  <button data-t="stock" aria-selected="false">Tồn kho</button>
+  <button data-t="log" aria-selected="false">Lịch sử</button>
+</nav>
+
+<style>
+.card{background:var(--card);border:1px solid var(--rule);border-radius:14px;padding:16px}
+.shot{display:grid;grid-template-columns:minmax(0,180px) minmax(0,1fr);gap:16px;align-items:start}
+.ph{aspect-ratio:4/3;border:2px dashed var(--rule);border-radius:10px;display:grid;place-items:center;overflow:hidden;background:var(--bg);color:var(--mut);font-size:14px;text-align:center;padding:6px}
+.ph{position:relative}.ph img{width:100%;height:100%;object-fit:contain}
+.rot{position:absolute;right:6px;bottom:6px;display:flex;align-items:center;gap:6px;min-height:40px;padding:0 12px;border:0;border-radius:20px;background:#121413e0;color:#fff;font-size:14px;font-weight:600}
+.rot svg{width:18px;height:18px}
+.cam{display:flex;align-items:center;justify-content:center;gap:10px;min-height:54px;border-radius:12px;border:0;color:#fff;background:var(--in);font-weight:700;font-size:17px;width:100%}
+.out .cam{background:var(--out)}
+.cam svg{width:24px;height:24px}
+.pick{display:block;text-align:center;padding:10px;font-size:15px;font-weight:600;color:var(--mut);text-decoration:underline;cursor:pointer}
+.sub{font-size:13px;color:var(--mut);margin:8px 0 0}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.chip{border:1.5px solid var(--ink);background:var(--card);border-radius:8px;padding:6px 10px;min-height:44px;text-align:left;line-height:1.25}
+.chip small{display:block;font-family:Roboto,sans-serif;font-size:13px;color:var(--mut)}
+.chip.on{background:var(--ink);color:var(--bg)}.chip.on small{color:inherit;opacity:.8}
+.busy{display:inline-block;width:14px;height:14px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:sp .8s linear infinite;vertical-align:-2px;margin-right:6px}
+@keyframes sp{to{transform:rotate(1turn)}}
+@media(max-width:520px){.shot{grid-template-columns:minmax(0,1fr)}.ph{aspect-ratio:16/9}}
+</style>
+<style>
+form.f{margin-top:12px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 14px}
+.full{grid-column:1/-1}
+label{display:block;font-size:14px;font-weight:600;margin-bottom:4px}
+input,select,textarea{width:100%;min-height:48px;padding:10px 12px;border:1.5px solid var(--rule);border-radius:10px;background:var(--bg)}
+input.code{font-size:18px;font-weight:700}
+.have{display:flex;align-items:baseline;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:12px 14px;border-radius:10px;background:var(--inbg)}
+.out .have{background:var(--outbg)}
+.have b{font-size:30px;line-height:1;font-variant-numeric:tabular-nums}
+.have .warn{color:var(--out);font-weight:700}
+.sum{font-size:15px;color:var(--mut)}.sum b{color:var(--ink);font-size:18px}
+.go{min-height:56px;border:0;border-radius:12px;color:#fff;background:var(--in);font-weight:800;font-size:18px}
+.out .go{background:var(--out)}
+.go:disabled{opacity:.45;cursor:not-allowed}
+@media(max-width:520px){form.f{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section id="pIn" class="card"></section>
+
+<style>
+.bar{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+.bar input{flex:1 1 220px}
+.ghost{min-height:48px;padding:0 14px;border:1.5px solid var(--rule);border-radius:10px;background:var(--card);font-weight:600}
+.rows{list-style:none;margin:0;padding:0;border-top:1px solid var(--rule)}
+.rows li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;padding:12px 4px;border-bottom:1px solid var(--rule);cursor:pointer}
+.rows li:hover{background:var(--bg)}
+.rows .c{font-size:17px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rows .n{font-size:14px;color:var(--mut)}
+.rows .q{text-align:right;font-size:22px;font-weight:800;font-variant-numeric:tabular-nums;line-height:1.1}
+.rows .q small{display:block;font-size:13px;font-weight:500;color:var(--mut);white-space:nowrap}
+.rows .zero .q{color:var(--out)}
+.tag{font-size:12px;font-weight:700;padding:1px 7px;border-radius:5px;margin-right:6px;color:#fff}
+.tag.in{background:var(--in)}.tag.out{background:var(--out)}
+.empty{padding:28px 8px;text-align:center;color:var(--mut)}
+</style>
+<section id="pStock" class="card" hidden>
+  <div class="bar">
+    <input id="q" type="search" placeholder="Tìm theo mã hoặc tên… (vd: 0433, J379)" autocomplete="off">
+    <button class="ghost" id="xlsB" type="button">Xuất Excel</button>
+    <button class="ghost" id="bk" type="button">Sao lưu / Khôi phục</button>
+  </div>
+  <ul class="rows" id="list"></ul>
+</section>
+<section id="pLog" class="card" hidden>
+  <div class="bar"><input id="q2" type="search" placeholder="Lọc lịch sử theo mã…" autocomplete="off"></div>
+  <ul class="rows" id="logList"></ul>
+</section>
+
+<style>
+dialog{width:min(560px,94vw);border:0;border-radius:16px;padding:0;background:var(--card);color:var(--ink)}
+dialog::backdrop{background:#0008}
+.dh{padding:16px 18px;border-bottom:3px solid var(--ink);display:flex;justify-content:space-between;gap:10px;align-items:flex-start}
+.dh h2{margin:0;font-size:24px;line-height:1.15}
+.db{padding:16px 18px;display:grid;gap:12px}
+.x{min-width:44px;min-height:44px;border:0;background:none;font-size:26px;line-height:1}
+.acts{display:flex;gap:8px;flex-wrap:wrap}.acts button{flex:1 1 120px}
+.del{color:var(--out);border-color:var(--out)}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:12px 18px;border-radius:10px;font-weight:600;max-width:92vw;opacity:0;pointer-events:none;transition:opacity .2s}
+.toast.on{opacity:1}
+</style>
+<style>
+.scan{position:fixed;inset:0;z-index:50;background:#000;color:#fff;display:grid;grid-template-rows:1fr auto}
+.scan[hidden]{display:none}
+.vw{position:relative;overflow:hidden}
+.vw video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.box{position:absolute;left:6%;right:6%;top:38%;height:clamp(70px,13vh,130px);border:3px solid #fff;border-radius:12px;box-shadow:0 0 0 200vmax #0009}
+.box.hit{border-color:#3ddc84}
+.box span{position:absolute;left:0;right:0;top:-34px;text-align:center;font-weight:700;font-size:15px;text-shadow:0 1px 3px #000}
+.sres{position:absolute;left:12px;right:12px;bottom:14px;text-align:center;font-size:16px;font-weight:600;text-shadow:0 1px 3px #000}
+.sres b{font-family:"Roboto Mono",monospace;font-size:22px}
+.sbar{display:flex;gap:10px;padding:12px 12px calc(12px + env(safe-area-inset-bottom));background:#000}
+.sbar button{flex:1;min-height:54px;border-radius:12px;border:1.5px solid #fff6;background:#1b1e1c;color:#fff;font-weight:700;font-size:16px}
+.sbar .big{flex:1.4;background:var(--in);border-color:var(--in)}
+</style>
+<div class="scan" id="scan" hidden>
+  <div class="vw"><video id="vid" playsinline muted autoplay></video>
+    <div class="box" id="box"><span>Đưa dòng MÃ SỐ vào khung</span></div>
+    <div class="sres" id="sres">Đang mở camera…</div></div>
+  <div class="sbar"><button type="button" id="sClose">Đóng</button><button type="button" id="sTorch" hidden>Đèn</button><button type="button" id="sShot" class="big">Chụp &amp; đọc mã</button></div>
+</div>
+<dialog id="dlg"></dialog>
+<div class="toast" id="toast" role="status"></div>
+</div>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const key=c=>String(c||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
+const num=v=>Number(String(v??'').replace(/[^\d]/g,''))||0;
+const fmt=n=>Math.round(n||0).toLocaleString('vi-VN');
+/* giá nhập bằng Nhân dân tệ (RMB ¥), cho phép số lẻ: 12,5 */
+const numY=v=>{let t=String(v??'').replace(/[^\d.,]/g,'');if(t.includes(','))t=t.replace(/\./g,'').replace(',','.');else if(/^\d{1,3}(\.\d{3})+$/.test(t))t=t.replace(/\./g,'');return Math.round((parseFloat(t)||0)*100)/100};
+const fmtY=n=>(n||0).toLocaleString('vi-VN',{maximumFractionDigits:2});
+
+const tm=t=>new Date(t).toLocaleString('vi-VN',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'});
+const S={prods:{},moves:[],tab:'in',cands:[],img:null,busy:false};
+let db=null,sample=null,canWrite=true;
+
+/* ---------- lưu trữ: db chung, nếu không có thì lưu trên máy ---------- */
+async function loadLocal(){try{const raw=localStorage.getItem('kho.v1');
+  const d=JSON.parse(raw||'{}');S.prods=d.prods||{};S.moves=d.moves||[]}catch(e){}}
+function saveLocal(){const v=JSON.stringify({prods:S.prods,moves:S.moves.slice(0,5000)});try{localStorage.setItem('kho.v1',v)}catch(e){toast('Bộ nhớ đầy, không lưu được!')}}
+const modeEl=$('#mode');
+modeEl.textContent='Lưu trên máy này';
+
+/* ---------- tài khoản & đồng bộ nhiều điện thoại (Firebase) ---------- */
+const FB=Object.assign({key:'AIzaSyCmZ-QLJuU0p-z38ypGUlNs2aTgHci_8ak',db:'https://may-chu-kho-hang-default-rtdb.asia-southeast1.firebasedatabase.app',
+  auth:'https://identitytoolkit.googleapis.com/v1/accounts:',tok:'https://securetoken.googleapis.com/v1/token'},window.__FBTEST||{});
+const LS={get:k=>{try{return JSON.parse(localStorage.getItem(k)||'null')}catch(e){return null}},set:(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+const DEV=LS.get('kho.dev')||(()=>{const d=Math.random().toString(36).slice(2,10);LS.set('kho.dev',d);return d})();
+const CL={on:false,uid:'',email:'',id:'',refresh:'',exp:0,R:{prods:{},moves:{}},out:[],es:null,live:false,flushing:false,err:false};
+const normR=d=>({prods:(d&&typeof d.prods==='object'&&d.prods)||{},moves:(d&&typeof d.moves==='object'&&d.moves)||{}});
+const base=()=>FB.db+'/kho/'+CL.uid;
+function saveSess(){LS.set('kho.auth',CL.on?{uid:CL.uid,email:CL.email,id:CL.id,refresh:CL.refresh,exp:CL.exp}:null)}
+function saveCache(){if(CL.on){LS.set('kho.cache.'+CL.uid,CL.R);LS.set('kho.out.'+CL.uid,CL.out)}}
+function setPath(o,path,val){if(!path){const n=normR(val);o.prods=n.prods;o.moves=n.moves;return}
+  const ps=path.split('/');let cur=o;for(let i=0;i<ps.length-1;i++){if(!cur[ps[i]]||typeof cur[ps[i]]!=='object')cur[ps[i]]={};cur=cur[ps[i]]}
+  if(val===null||val===undefined)delete cur[ps[ps.length-1]];else cur[ps[ps.length-1]]=val}
+const AUTHMSG={EMAIL_EXISTS:'Email này đã có tài khoản. Hãy bấm Đăng nhập.',EMAIL_NOT_FOUND:'Sai email hoặc mật khẩu.',INVALID_PASSWORD:'Sai email hoặc mật khẩu.',
+  INVALID_LOGIN_CREDENTIALS:'Sai email hoặc mật khẩu.',INVALID_EMAIL:'Email không hợp lệ.',MISSING_PASSWORD:'Chưa nhập mật khẩu.',
+  TOO_MANY_ATTEMPTS_TRY_LATER:'Thử sai quá nhiều lần, đợi vài phút rồi thử lại.',OPERATION_NOT_ALLOWED:'Firebase chưa bật đăng nhập Email/Mật khẩu.',USER_DISABLED:'Tài khoản đã bị khoá.'};
+async function authCall(kind,email,pass){let r;try{r=await fetch(FB.auth+kind+'?key='+FB.key,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email,password:pass,returnSecureToken:true})})}
+  catch(e){throw new Error('Không có mạng, kiểm tra kết nối rồi thử lại.')}
+  const j=await r.json().catch(()=>({}));if(!r.ok){const m=String((j.error&&j.error.message)||'');
+    if(/WEAK_PASSWORD/.test(m))throw new Error('Mật khẩu phải có ít nhất 6 ký tự.');if(/API_KEY|API key/i.test(m))throw new Error('Cấu hình Firebase (apiKey) chưa đúng, hãy báo lại để sửa.');throw new Error(AUTHMSG[m.split(' ')[0]]||('Lỗi: '+m))}return j}
+async function token(){if(CL.id&&Date.now()<CL.exp-120000)return CL.id;
+  const r=await fetch(FB.tok+'?key='+FB.key,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'grant_type=refresh_token&refresh_token='+encodeURIComponent(CL.refresh)});
+  const j=await r.json().catch(()=>({}));
+  if(!r.ok){if(/TOKEN_EXPIRED|USER_DISABLED|USER_NOT_FOUND|INVALID_REFRESH_TOKEN/.test(String(j.error&&j.error.message))){logout(true);toast('Phiên đăng nhập hết hạn, hãy đăng nhập lại')}throw new Error('TOKEN')}
+  CL.id=j.id_token;CL.refresh=j.refresh_token;CL.exp=Date.now()+(+j.expires_in||3600)*1000;saveSess();return CL.id}
+/* tồn kho = tổng nhập − tổng xuất trong lịch sử, nên 2 máy cùng nhập/xuất không ghi đè nhau */
+function derive(){const q={},last={};
+  const mv=Object.entries(CL.R.moves||{}).map(([id,m])=>Object.assign({},m,{id})).filter(m=>m&&m.key).sort((a,b)=>((+a.ts||0)-(+b.ts||0))||(a.id<b.id?-1:1));
+  for(const m of mv){q[m.key]=(q[m.key]||0)+(m.type==='out'?-(+m.qty||0):(+m.qty||0));m.after=q[m.key];last[m.key]=m}
+  const P={};for(const [k,p] of Object.entries(CL.R.prods||{})){if(!p)continue;
+    P[k]={code:String(p.code||k),name:String(p.name||''),brand:String(p.brand||''),price:+p.price||0,sell:+p.sell||0,created:+p.created||0,updated:+p.updated||0,qty:q[k]||0}}
+  for(const k in q)if(!P[k]){const m=last[k];P[k]={code:String(m.code||k),name:String(m.name||''),brand:'',price:0,sell:0,created:+m.ts||0,updated:+m.ts||0,qty:q[k]}}
+  S.prods=P;S.moves=mv.filter(m=>m.type==='in'||m.type==='out').reverse().map(m=>({id:m.id,key:String(m.key),code:String(m.code||''),name:String(m.name||''),type:m.type,
+    qty:+m.qty||0,price:+m.price||0,sell:+m.sell||0,after:m.after,note:String(m.note||''),ts:+m.ts||0}));
+  saveLocal();LS.set('kho.v1.from',CL.uid);render()}
+function putMany(ops){for(const [path,val] of ops){setPath(CL.R,path,val);CL.out.push({path,val})}saveCache();derive();flush()}
+const stripP=p=>({code:p.code,name:p.name||'',brand:p.brand||'',price:+p.price||0,sell:+p.sell||0,created:+p.created||Date.now(),updated:+p.updated||Date.now()});
+const stripM=m=>({key:m.key,code:m.code||'',name:m.name||'',type:m.type,qty:+m.qty||0,price:+m.price||0,sell:+m.sell||0,note:m.note||'',ts:+m.ts||Date.now(),dev:m.dev||DEV});
+/* dữ liệu dạng cũ trên máy -> dạng tài khoản (thêm dòng điều chỉnh nếu số tồn khác tổng lịch sử) */
+function toOps(loc,remote,tag){const ops=[],sum={},lp=(loc&&loc.prods)||{},lm=(loc&&Array.isArray(loc.moves))?loc.moves:[];
+  for(const m of lm){if(!m||!m.key||!m.id||(m.type!=='in'&&m.type!=='out'))continue;sum[m.key]=(sum[m.key]||0)+(m.type==='out'?-m.qty:m.qty);
+    if(!remote.moves[m.id])ops.push(['moves/'+m.id,stripM(m)])}
+  for(const [k,p] of Object.entries(lp)){if(!p||!/^[A-Z0-9]+$/.test(k))continue;
+    if(!remote.prods[k]||(+remote.prods[k].updated||0)<(+p.updated||0))ops.push(['prods/'+k,stripP(p)]);
+    const diff=(+p.qty||0)-(sum[k]||0),id='adj-'+k+'-'+tag;if(diff&&!remote.moves[id])ops.push(['moves/'+id,{key:k,code:p.code||k,name:p.name||'',type:'adj',qty:diff,ts:1,dev:DEV}])}
+  return ops}
+async function flush(){if(CL.flushing||!CL.on)return;CL.flushing=true;let deny=0;
+  try{while(CL.on&&CL.out.length){const op=CL.out[0],t=await token();
+      const r=await fetch(base()+(op.path?'/'+op.path:'')+'.json?auth='+encodeURIComponent(t),{method:'PUT',body:JSON.stringify(op.val===undefined?null:op.val)});
+      if(r.status===401&&++deny<2){CL.exp=0;continue}
+      if(!r.ok)throw new Error('HTTP '+r.status);CL.out.shift();saveCache()}
+    CL.err=false}catch(e){CL.err=true;setTimeout(flush,8000)}finally{CL.flushing=false;setStatus()}}
+async function listen(){if(!CL.on)return;try{if(CL.es)CL.es.close();const t=await token();if(!CL.on)return;
+    const es=new EventSource(base()+'.json?auth='+encodeURIComponent(t));CL.es=es;
+    const on=patch=>e=>{let d;try{d=JSON.parse(e.data)}catch(x){return}if(!d)return;const path=String(d.path||'/').replace(/^\/+|\/+$/g,'');
+      if(patch){for(const k in (d.data||{}))setPath(CL.R,(path?path+'/':'')+k,d.data[k])}else setPath(CL.R,path,d.data);
+      for(const op of CL.out)setPath(CL.R,op.path,op.val);CL.live=true;saveCache();derive();setStatus()};
+    es.addEventListener('put',on(false));es.addEventListener('patch',on(true));
+    es.addEventListener('auth_revoked',()=>{es.close();CL.exp=0;setTimeout(listen,300)});
+    es.addEventListener('cancel',()=>{es.close();CL.live=false;CL.err=true;setStatus()});
+    es.onerror=()=>{CL.live=false;setStatus()};es.onopen=()=>{CL.live=true;setStatus()};
+  }catch(e){CL.live=false;setStatus();setTimeout(listen,10000)}}
+async function startCloud(first){
+  if(first){const t=await token();const r=await fetch(base()+'.json?auth='+encodeURIComponent(t));
+    if(!r.ok)throw new Error(r.status===401?'Cơ sở dữ liệu từ chối truy cập (kiểm tra Quy tắc trong Firebase).':'Không tải được dữ liệu ('+r.status+')');
+    const remote=normR(await r.json());const mk='kho.merged.'+CL.uid,from=LS.get('kho.v1.from');
+    if(!LS.get(mk)&&(!from||from===CL.uid)){CL.out=CL.out.concat(toOps(LS.get('kho.v1'),remote,DEV).map(([path,val])=>({path,val})))}
+    LS.set(mk,1);CL.R=remote;for(const op of CL.out)setPath(CL.R,op.path,op.val)}
+  saveCache();derive();flush();listen()}
+function setStatus(){if(!modeEl)return;modeEl.classList.toggle('on',CL.on&&!CL.err);modeEl.classList.toggle('warn',CL.on&&CL.err);
+  if(!CL.on){modeEl.textContent='Chưa đăng nhập · Đồng bộ';return}
+  const n=CL.out.length;modeEl.textContent=CL.email.split('@')[0]+' · '+(n?(CL.err?'Mất mạng, chờ gửi '+n:'Đang gửi '+n+'…'):(CL.live?'Đã đồng bộ':'Đang kết nối…'))}
+function logout(silent){if(CL.es)CL.es.close();CL.es=null;CL.on=false;CL.id='';CL.refresh='';CL.live=false;saveSess();setStatus();if(!silent)render()}
+
+async function commit(type,p){
+  const k=key(p.code);if(!k)throw new Error('Chưa có mã hàng');
+  const cur=S.prods[k],have=cur?cur.qty:0;
+  if(type==='out'&&!(p.qty>0))throw new Error('Số lượng xuất phải lớn hơn 0');
+  if(!(p.qty>=0))throw new Error('Số lượng không hợp lệ');
+  if(type==='out'&&p.qty>have)throw new Error('Không đủ hàng: trong kho chỉ còn '+have);
+  const after=type==='in'?have+p.qty:have-p.qty,now=Date.now();
+  const prod={code:(cur&&cur.code)||p.code.trim(),name:p.name||(cur&&cur.name)||'',brand:p.brand||(cur&&cur.brand)||'',qty:after,
+    price:type==='in'&&p.price>0?p.price:((cur&&cur.price)||0),sell:p.sell>0?p.sell:((cur&&cur.sell)||0),created:(cur&&cur.created)||now,updated:now};
+  if(type==='in'&&p.qty===0){/* chỉ lưu mã hàng, chưa nhập số lượng */
+    if(CL.on)putMany([['prods/'+k,stripP(prod)]]);else{S.prods[k]=prod;saveLocal();render()}
+    return {code:prod.code,qty:0,after,type}}
+  const mv={id:now.toString(36)+Math.random().toString(36).slice(2,6),key:k,code:prod.code,name:prod.name,type,qty:p.qty,
+    price:type==='in'?p.price:prod.price,sell:type==='out'?(p.sell||prod.sell||0):0,after,note:p.note||'',ts:now};
+  if(CL.on)putMany([['prods/'+k,stripP(prod)],['moves/'+mv.id,stripM(mv)]]);
+  else{S.prods[k]=prod;S.moves.unshift(mv);saveLocal();render()}
+  return mv;
+}
+async function saveProd(k,patch){
+  const p=Object.assign({},S.prods[k],patch,{updated:Date.now()});
+  if(CL.on)putMany([['prods/'+k,stripP(p)]]);else{S.prods[k]=p;saveLocal();render()}
+}
+async function delProd(k){
+  if(CL.on)putMany([['prods/'+k,null]].concat(Object.entries(CL.R.moves).filter(([id,m])=>m&&m.key===k).map(([id])=>['moves/'+id,null])));
+  else{delete S.prods[k];saveLocal();render()}
+}
+
+/* ---------- form nhập / xuất ---------- */
+const camIco='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>';
+function drawForm(){
+  const out=S.tab==='out',P=$('#pIn');
+  P.className='card'+(out?' out':'');
+  P.innerHTML=`<div class="shot">
+    <div class="ph" id="ph">${S.img?`<img alt="Ảnh nhãn" src="${S.img}"><button type="button" class="rot" id="rot" aria-label="Xoay ảnh 90 độ và đọc lại"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M20 12a8 8 0 1 1-2.3-5.6"/><path d="M20 4v5h-5"/></svg>Xoay ảnh</button>`:'Chưa có ảnh'}</div>
+    <div>
+      <button type="button" class="cam" id="scanB">${camIco}Quét mã bằng camera</button>
+      <input id="fileCam" type="file" accept="image/*" capture="environment" hidden>
+      <label class="pick" for="file">hoặc chọn ảnh có sẵn</label>
+      <input id="file" type="file" accept="image/*" hidden>
+      <p class="sub" id="rs">${S.busy?'<span class="busy"></span>Đang đọc mã trên nhãn…':(S.cands.length?'Chạm vào mã đúng để điền:':'Bấm Quét mã, đưa dòng mã số vào khung, app tự đọc và điền. Có thể gõ mã bằng tay bên dưới.')}</p>
+      <div class="chips" id="chips">${S.cands.map((c,i)=>`<button type="button" class="chip code" data-i="${i}">${esc(c.code)}<small>${esc([c.brand,c.name,c.qty?('SL nhãn: '+c.qty):''].filter(Boolean).join(' · '))}${c.known?' · đã có trong kho':''}</small></button>`).join('')}</div>
+    </div></div>
+  <form class="f" id="frm" autocomplete="off">
+    <div class="full"><label for="fc">Mã hàng</label><input id="fc" class="code" list="codes" required placeholder="vd: 0 433 172 299"><datalist id="codes">${Object.values(S.prods).map(p=>`<option value="${esc(p.code)}">${esc(p.name)}</option>`).join('')}</datalist></div>
+    <div class="full have" id="have"></div>
+    <div><label for="fn">Tên hàng</label><input id="fn" placeholder="vd: Béc phun"></div>
+    <div><label for="fb">Hãng</label><input id="fb" placeholder="Bosch / Denso / Delphi"></div>
+    <div><label for="fq">Số lượng ${out?'xuất':'nhập'}</label><input id="fq" type="number" inputmode="numeric" min="0" step="1" value="${out?1:0}" required></div>
+    ${out?'':'<div><label for="fp">Giá nhập 1 cái (RMB ¥)</label><input id="fp" inputmode="decimal" placeholder="0"></div>'}
+    <div${out?'':' class="full"'}><label for="fs">Giá bán cho khách 1 cái (VND)</label><input id="fs" class="vnd" inputmode="numeric" placeholder="${out?'0':'Không bắt buộc'}"></div>
+    <div class="full"><label for="fo">Ghi chú</label><input id="fo" placeholder="${out?'Khách hàng, xe, số phiếu…':'Nhà cung cấp, số hoá đơn…'}"></div>
+    <div class="full sum" id="sum"></div>
+    <button class="go full" id="go">${out?'Xác nhận xuất hàng':'Xác nhận nhập hàng'}</button>
+  </form>`;
+  ['file','fileCam'].forEach(id=>{$('#'+id).onchange=e=>{const f=e.target.files[0];e.target.value='';if(f)fromFile(f)}});
+  $('#scanB').onclick=openScan;
+  const rb=$('#rot');if(rb)rb.onclick=()=>{if(S.im&&!S.busy)recog(S.im,(S.rot+90)%360,true)};
+  $('#chips').onclick=e=>{const b=e.target.closest('.chip');if(b)pick(S.cands[+b.dataset.i])};
+  ['fc','fq','fp','fs'].forEach(id=>{const el=$('#'+id);if(el)el.addEventListener('input',live)});
+  $('#fc').addEventListener('change',fillKnown);
+  {const el=$('#fp');if(el)el.addEventListener('blur',()=>{el.value=numY(el.value)?fmtY(numY(el.value)):''})}
+  $('#frm').onsubmit=submit;
+  live();
+}
+function fillKnown(){
+  const p=S.prods[key($('#fc').value)];if(!p)return;
+  $('#fc').value=p.code;if(!$('#fn').value)$('#fn').value=p.name||'';if(!$('#fb').value)$('#fb').value=p.brand||'';
+  const fp=$('#fp');if(fp&&!fp.value&&p.price)fp.value=fmtY(p.price);
+  const fs=$('#fs');if(fs&&!fs.value&&p.sell)fs.value=fmt(p.sell);live();
+}
+function live(){
+  const out=S.tab==='out',k=key($('#fc').value),p=S.prods[k],have=p?p.qty:0,q=Math.max(0,parseInt($('#fq').value)||0);
+  const H=$('#have');
+  if(!k)H.innerHTML='<span>Nhập hoặc chụp mã để xem tồn kho</span>';
+  else{
+    const after=out?have-q:have+q;
+    H.innerHTML=`<span>Trong kho hiện có <b>${fmt(have)}</b> cái${p?'':' (mã mới)'}</span><span class="${after<0?'warn':''}">${after<0?'Không đủ hàng để xuất':'Sau khi '+(out?'xuất':'nhập')+' còn: <b>'+fmt(after)+'</b>'}</span>`;
+  }
+  const fp=$('#fp'),price=fp?numY(fp.value):(p?p.price:0),sell=num($('#fs').value),cost=p?p.price:0;
+  $('#sum').innerHTML=out
+    ?(sell?`Thành tiền bán: ${fmt(sell)} VND × ${q} = <b>${fmt(sell*q)} VND</b>`:'Nhập giá bán để tính tiền khách trả')+(cost?`<br>Giá nhập: ${fmtY(cost)} ¥/cái`:'')
+    :`Thành tiền nhập: ${fmtY(price)} ¥ × ${q} = <b>${fmtY(price*q)} ¥</b>`;
+  $('#go').disabled=!k||(out&&q<1)||(out&&q>have)||!canWrite;
+  if(!out)$('#go').textContent=q>0?'Xác nhận nhập hàng':'Lưu mã hàng (số lượng 0)';
+}
+function pick(c){
+  $('#fc').value=c.code;
+  const p=S.prods[key(c.code)];
+  $('#fn').value=(p&&p.name)||c.name||'';$('#fb').value=(p&&p.brand)||c.brand||'';
+  const fp=$('#fp');if(fp&&p&&p.price&&!fp.value)fp.value=fmtY(p.price);
+  const fs=$('#fs');if(fs&&p&&p.sell&&!fs.value)fs.value=fmt(p.sell);
+  document.querySelectorAll('.chip').forEach(b=>b.classList.toggle('on',S.cands[+b.dataset.i]===c));
+  live();
+}
+async function submit(e){
+  e.preventDefault();
+  const out=S.tab==='out',fp=$('#fp');
+  const p={code:$('#fc').value,name:$('#fn').value.trim(),brand:$('#fb').value.trim(),qty:parseInt($('#fq').value)||0,price:fp?numY(fp.value):0,sell:num($('#fs').value),note:$('#fo').value.trim()};
+  $('#go').disabled=true;
+  try{const mv=await commit(out?'out':'in',p);
+    toast(mv.qty===0?`Đã lưu mã ${mv.code} (chưa nhập số lượng). Tồn kho: ${mv.after}`:`${out?'Đã xuất':'Đã nhập'} ${mv.qty} × ${mv.code}. Tồn kho: ${mv.after}`);
+    S.cands=[];S.img=null;drawForm();
+  }catch(err){toast(err.message||'Lưu không được, thử lại');live()}
+}
+
+/* ---------- nhận dạng mã từ ảnh ---------- */
+/* đọc ảnh, thu nhỏ, chuyển xám để đọc chữ */
+function loadImg(f){return new Promise((res,rej)=>{const u=URL.createObjectURL(f),im=new Image();im.onload=()=>res(im);im.onerror=()=>rej(new Error('Không mở được ảnh'));im.src=u})}
+const dims=im=>[im.naturalWidth||im.videoWidth||im.width,im.naturalHeight||im.videoHeight||im.height];
+function prep(im,rot,m){const [W0,H0]=dims(im);m=m||2000;const sc=m/Math.max(W0,H0),w=Math.round(W0*sc),h=Math.round(H0*sc);
+  const c=document.createElement('canvas'),sw=rot%180!==0;c.width=sw?h:w;c.height=sw?w:h;const g=c.getContext('2d');
+  g.translate(c.width/2,c.height/2);g.rotate(rot*Math.PI/180);g.drawImage(im,-w/2,-h/2,w,h);
+  const d=g.getImageData(0,0,c.width,c.height),a=d.data;let lo=255,hi=0;
+  for(let i=0;i<a.length;i+=4){const y=(a[i]*299+a[i+1]*587+a[i+2]*114)/1000;a[i]=y;if(y<lo)lo=y;if(y>hi)hi=y}
+  const k=255/Math.max(40,hi-lo);for(let i=0;i<a.length;i+=4){const y=Math.max(0,Math.min(255,(a[i]-lo)*k));a[i]=a[i+1]=a[i+2]=y}
+  g.putImageData(d,0,0);return c}
+let W=null,Wp=null;
+const limit=(p,ms)=>Promise.race([p,new Promise((_,rej)=>setTimeout(()=>rej(new Error('timeout')),ms))]);
+/* Google ML Kit trong app Android (nhanh, chính xác); nếu không có thì dùng Tesseract */
+const NOCR=(window.NativeOcr&&window.NativeOcr.ready)?window.NativeOcr:null;
+const pend={};let oseq=0;
+window.__ocrDone=(id,r)=>{const p=pend[id];if(!p)return;delete pend[id];if(r&&r.error)p.rej(new Error(r.error));else p.res((r&&r.text)||'')};
+function nread(c){return new Promise((res,rej)=>{const id='o'+(++oseq);pend[id]={res,rej};
+  setTimeout(()=>{if(pend[id]){delete pend[id];rej(new Error('timeout'))}},15000);NOCR.read(id,c.toDataURL('image/jpeg',.9))})}
+function ocrWorker(){if(NOCR)return Promise.resolve({native:true});if(W)return Promise.resolve(W);if(!window.Tesseract)return Promise.reject(new Error('no ocr'));if(Wp)return Wp;const u=p=>new URL(p,location.href).href;
+  Wp=limit(Tesseract.createWorker('eng',1,{workerPath:u('worker.min.js'),corePath:u('tesseract-core-simd-lstm.wasm.js'),langPath:u('lang'),workerBlobURL:false,gzip:false,cacheMethod:'none'}),60000)
+    .then(async w=>{await w.setParameters({tessedit_pageseg_mode:'11',user_defined_dpi:'300'});W=w;return w})
+    .catch(e=>{Wp=null;throw e});return Wp}
+let job=0;
+function merge(pool,list){for(const c of list){const k=key(c.code),o=pool[k];
+  if(!o)pool[k]=Object.assign({},c);else{if(c.score>o.score)o.rot=c.rot;o.score=Math.max(o.score,c.score)+6;if(!o.name)o.name=c.name;if(!o.brand)o.brand=c.brand;if(!o.qty)o.qty=c.qty}}
+  const all=Object.values(pool).sort((a,b)=>b.score-a.score);return all.filter(c=>c.score>=all[0].score-25).slice(0,6)}
+function rotC(im,rot,m){const [W0,H0]=dims(im),sc=Math.min(1,m/Math.max(W0,H0)),w=Math.round(W0*sc),h=Math.round(H0*sc),sw=rot%180!==0;
+  const c=document.createElement('canvas');c.width=sw?h:w;c.height=sw?w:h;const g=c.getContext('2d');g.translate(c.width/2,c.height/2);g.rotate(rot*Math.PI/180);g.drawImage(im,-w/2,-h/2,w,h);return c}
+async function readOnce(w,im,rot,psm,mode){const t0=performance.now();
+  if(NOCR){const txt=await nread(rotC(im,rot,1600));window.__ocr=(window.__ocr||'')+'\n#'+rot+' '+Math.round(performance.now()-t0)+'ms\n'+txt;return parse(txt.split('\n').filter(Boolean),txt)}
+  await w.setParameters({tessedit_pageseg_mode:psm||'11'});
+  let src;if(mode==='ada'){const c=rotC(im,rot,2400),[cw,ch]=[c.width,c.height];src=bw(c,Math.round(1400*cw/Math.max(cw,ch)),'ada',0)}else src=prep(im,rot);
+  const r=await limit(w.recognize(src),45000);const txt=(r.data&&r.data.text)||'';
+  window.__ocr=(window.__ocr||'')+'\n#'+(psm||'11')+'/'+rot+'/'+(mode||'g')+' '+Math.round(performance.now()-t0)+'ms\n'+txt;return parse(txt.split('\n').filter(Boolean),txt)}
+function thumb(im,rot){const [W0,H0]=dims(im);const sc=Math.min(1,600/Math.max(W0,H0)),w=Math.round(W0*sc),h=Math.round(H0*sc);
+  const c=document.createElement('canvas'),sw=rot%180!==0;c.width=sw?h:w;c.height=sw?w:h;const g=c.getContext('2d');
+  g.translate(c.width/2,c.height/2);g.rotate(rot*Math.PI/180);g.drawImage(im,-w/2,-h/2,w,h);return c.toDataURL('image/jpeg',.7)}
+function showRot(rot){if(S.rot===rot)return;S.rot=rot;S.img=thumb(S.im,rot);const i=document.querySelector('#ph img');if(i)i.src=S.img}
+async function fromFile(f){
+  let im;try{im=await loadImg(f)}catch(e){toast('Không mở được ảnh');return}
+  S.im=im;S.rot=-1;recog(im,0,false)}
+/* đoán chữ nằm ngang hay dọc: so độ "sọc" theo hàng và theo cột của ảnh đen trắng thu nhỏ */
+function orient(im){const [W0,H0]=dims(im),k=320/Math.max(W0,H0),w=Math.max(8,Math.round(W0*k)),h=Math.max(8,Math.round(H0*k));
+  const c=document.createElement('canvas');c.width=w;c.height=h;const g=c.getContext('2d');g.drawImage(im,0,0,w,h);const a=g.getImageData(0,0,w,h).data;
+  const Y=new Float32Array(w*h);let mean=0;for(let i=0,j=0;i<a.length;i+=4,j++){Y[j]=(a[i]*299+a[i+1]*587+a[i+2]*114)/1000;mean+=Y[j]}mean/=w*h;
+  const th=mean*0.75;let rv=0,cv=0;
+  /* số lần đổi đen/trắng: chữ ngang tạo nhiều lần đổi khi đi theo hàng ngang */
+  for(let y=0;y<h;y++){let p=Y[y*w]<th;for(let x=1;x<w;x++){const q=Y[y*w+x]<th;if(q!==p)rv++;p=q}}
+  for(let x=0;x<w;x++){let p=Y[x]<th;for(let y=1;y<h;y++){const q=Y[y*w+x]<th;if(q!==p)cv++;p=q}}
+  rv/=h;cv/=w;window.__or=[rv,cv];return cv>rv*1.3?90:0}
+async function recog(im,r0,manual){
+  if(!manual&&r0===0)r0=orient(im);
+  const my=++job;S.cands=[];S.busy=true;window.__ocr='';S.rot=-1;showRot(r0);
+  try{drawForm();$('#rs').innerHTML='<span class="busy"></span>'+(W||NOCR?'Đang đọc mã…':'Đang chuẩn bị bộ đọc chữ…');
+    const w=await ocrWorker();if(my!==job)return;
+    const tag=(list,rot)=>list.map(c=>Object.assign(c,{rot}));
+    const pool={};let best=merge(pool,tag(await readOnce(w,im,r0,'11','g'),r0));if(my!==job)return;
+    S.cands=best;S.busy=false;drawForm();if(best.length)pick(best[0]);
+    if(best.length&&best[0].score>=50)return;
+    /* chưa thấy mã rõ: đọc kỹ, thử ảnh ngược (180°) và xoay ngang, chạy nền, vẫn gõ tay được */
+    const note=t=>{const r=$('#rs');if(r&&my===job)r.innerHTML=t};
+    const more=NOCR?[['',(r0+180)%360],['',(r0+90)%360],['',(r0+270)%360]]:[['11',r0,'ada'],['11',(r0+180)%360,'g'],['3',r0,'g'],['11',(r0+90)%360,'g'],['11',(r0+270)%360,'g']];
+    for(const [psm,rot,mode] of more){note('<span class="busy"></span>'+(best.length?'Chạm mã đúng để điền. Đang đọc kỹ thêm…':'Đang xoay ảnh để đọc… (có thể gõ mã bằng tay ngay)'));
+      const got=tag(await readOnce(w,im,rot,psm,mode),rot);if(my!==job)return;
+      if(got.length){const typed=$('#fc').value,old=best[0];best=merge(pool,got);S.cands=best;drawForm();
+        if(!typed||(old&&key(typed)===key(old.code)))pick(best[0]);else $('#fc').value=typed}
+      if(best.length&&best[0].score>=50)break}
+    if(best.length&&!manual)showRot(best[0].rot);
+    note(best.length?'Chạm vào mã đúng để điền:':'Không đọc được mã. Bấm “Xoay ảnh”, chụp gần hơn, hoặc gõ mã bằng tay.');
+  }catch(err){if(my!==job)return;if(err&&err.message==='timeout'){try{W&&W.terminate()}catch(e){}W=null;Wp=null}S.busy=false;drawForm();$('#rs').textContent='Không nhận dạng được ảnh này, hãy gõ mã bằng tay.'}
+}
+
+/* ---------- quét trực tiếp bằng camera trong app ---------- */
+/* làm rõ chữ trong khung: chuyển đen trắng (ngưỡng thích nghi hoặc Otsu), thêm viền trắng */
+function bw(src,mm,mode,rot){const [W0,H0]=dims(src),k=mm/W0,w=mm,h=Math.round(H0*k),P=20;
+  const c=document.createElement('canvas');c.width=w+2*P;c.height=h+2*P;const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);
+  g.save();if(rot){g.translate(c.width/2,c.height/2);g.rotate(Math.PI);g.translate(-c.width/2,-c.height/2)}g.drawImage(src,P,P,w,h);g.restore();
+  const d=g.getImageData(P,P,w,h),a=d.data,Y=new Float32Array(w*h);for(let i=0,j=0;i<a.length;i+=4,j++)Y[j]=(a[i]*299+a[i+1]*587+a[i+2]*114)/1000;
+  if(mode==='otsu'){const hist=new Array(256).fill(0);for(const y of Y)hist[y|0]++;let sum=0,n=w*h;for(let i=0;i<256;i++)sum+=i*hist[i];
+    let sB=0,wB=0,best=0,th=128;for(let i=0;i<256;i++){wB+=hist[i];if(!wB)continue;const wF=n-wB;if(!wF)break;sB+=i*hist[i];const mB=sB/wB,mF=(sum-sB)/wF,v=wB*wF*(mB-mF)*(mB-mF);if(v>best){best=v;th=i}}
+    for(let j=0;j<Y.length;j++){const v=Y[j]>th?255:0,o=j*4;a[o]=a[o+1]=a[o+2]=v}}
+  else{const I=new Float64Array((w+1)*(h+1));for(let y=0;y<h;y++){let r=0;for(let x=0;x<w;x++){r+=Y[y*w+x];I[(y+1)*(w+1)+x+1]=I[y*(w+1)+x+1]+r}}
+    const R=Math.max(8,Math.round(Math.min(w,h)/4)),T=0.15;
+    for(let y=0;y<h;y++)for(let x=0;x<w;x++){const x0=Math.max(0,x-R),x1=Math.min(w,x+R+1),y0=Math.max(0,y-R),y1=Math.min(h,y+R+1),cnt=(x1-x0)*(y1-y0);
+      const sm=I[y1*(w+1)+x1]-I[y0*(w+1)+x1]-I[y1*(w+1)+x0]+I[y0*(w+1)+x0],v=Y[y*w+x]*cnt<sm*(1-T)?0:255,o=(y*w+x)*4;a[o]=a[o+1]=a[o+2]=v}}
+  g.putImageData(d,P,P);return c}
+const SC={on:false,stream:null,hits:{},torch:false};
+const sres=h=>{const e=$('#sres');if(e)e.innerHTML=h};
+async function openScan(){
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){$('#fileCam').click();return}
+  $('#scan').hidden=false;SC.on=true;SC.hits={};SC.torch=false;$('#box').classList.remove('hit');sres('Đang mở camera…');
+  try{SC.stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}}});
+    if(!SC.on){SC.stream.getTracks().forEach(t=>t.stop());return}
+    const v=$('#vid');v.srcObject=SC.stream;await v.play();
+    const tr=SC.stream.getVideoTracks()[0],caps=tr.getCapabilities?tr.getCapabilities():{};
+    $('#sTorch').hidden=!caps.torch;
+    try{if(caps.focusMode&&caps.focusMode.includes('continuous'))await tr.applyConstraints({advanced:[{focusMode:'continuous'}]})}catch(e){}
+    sres(W||NOCR?'Đang tìm mã…':'Đang chuẩn bị bộ đọc chữ…');await ocrWorker();sres('Đưa dòng MÃ SỐ vào khung rồi bấm “Chụp &amp; đọc mã”');/* chụp thủ công, không tự quét */
+  }catch(e){closeScan();toast('Không mở được camera. Hãy cho phép quyền Camera cho app, hoặc chọn ảnh có sẵn.')}
+}
+function closeScan(){SC.on=false;if(SC.stream)SC.stream.getTracks().forEach(t=>t.stop());SC.stream=null;const v=$('#vid');if(v)v.srcObject=null;$('#scan').hidden=true}
+function grab(full){const v=$('#vid'),vw=v.videoWidth,vh=v.videoHeight;if(!vw||!vh)return null;
+  const c=document.createElement('canvas');
+  if(full){c.width=vw;c.height=vh;c.getContext('2d').drawImage(v,0,0);return c}
+  const vr=v.getBoundingClientRect(),br=$('#box').getBoundingClientRect(),sc=Math.max(vr.width/vw,vr.height/vh),ox=(vr.width-vw*sc)/2,oy=(vr.height-vh*sc)/2;
+  const pad=10;let x=(br.left-vr.left-ox-pad)/sc,y=(br.top-vr.top-oy-pad)/sc,w=(br.width+2*pad)/sc,h=(br.height+2*pad)/sc;
+  x=Math.max(0,x);y=Math.max(0,y);w=Math.min(vw-x,w);h=Math.min(vh-y,h);
+  c.width=Math.round(w);c.height=Math.round(h);c.getContext('2d').drawImage(v,x,y,w,h,0,0,c.width,c.height);return c}
+async function scanLoop(){
+  let n=0;const w=await ocrWorker();
+  while(SC.on){const c=grab();if(!c){await new Promise(r=>setTimeout(r,120));continue}
+    const step=n++%5,rot=step===(NOCR?2:4)?180:0,mode=['ada','gray','otsu','ada','ada'][step],psm=['7','6','7','6','7'][step];
+    let got=[];try{let t;if(NOCR)t=await nread(rot?rotC(c,180,1600):c);else{await w.setParameters({tessedit_pageseg_mode:psm});const r=await limit(w.recognize(mode==='gray'?prep(c,0,1000):bw(c,640,mode,rot)),20000);t=(r.data&&r.data.text)||''}got=parse(t.split('\n').filter(Boolean),t)}catch(e){}
+    if(!SC.on)return;
+    if(!got.length){sres('Đang tìm mã… giữ máy yên, đủ sáng');continue}
+    const g=got[0],k=key(g.code);for(const q in SC.hits)if(q!==k)SC.hits[q]=0;SC.hits[k]=(SC.hits[k]||0)+1;
+    sres('Thấy: <b>'+esc(g.code)+'</b>');
+    /* nhận khi: mã đã có trong kho, hoặc đọc được giống nhau 2 lần liên tiếp */
+    if(g.score>=100||(NOCR&&g.score>=55)||(g.score>=50&&SC.hits[k]>=2)||(g.score>=30&&SC.hits[k]>=3)){$('#box').classList.add('hit');try{navigator.vibrate&&navigator.vibrate(80)}catch(e){}
+      closeScan();S.im=rot?(()=>{const t=document.createElement('canvas');t.width=c.width;t.height=c.height;const x=t.getContext('2d');x.translate(c.width/2,c.height/2);x.rotate(Math.PI);x.drawImage(c,-c.width/2,-c.height/2);return t})():c;
+      S.rot=-1;showRot(0);S.cands=got.map(x=>Object.assign(x,{rot:0}));S.busy=false;drawForm();pick(S.cands.find(x=>key(x.code)===k)||S.cands[0]);
+      $('#rs').textContent='Đã quét. Nếu sai, chạm mã khác hoặc bấm “Xoay ảnh” để đọc lại.';return}
+  }
+}
+$('#sClose').onclick=closeScan;
+async function quick(crop){/* đọc nhanh chỉ dòng mã trong khung */
+  const P=t=>parse(t.split('\n').filter(Boolean),t);
+  if(NOCR){const g=P(await nread(crop));return g.length?g:P(await nread(rotC(crop,180,1600)))}
+  const w=await ocrWorker();
+  for(const [mode,psm,rot] of [['ada','7',0],['otsu','7',0],['ada','7',180]]){await w.setParameters({tessedit_pageseg_mode:psm});
+    const r=await limit(w.recognize(bw(crop,640,mode,rot)),20000);const g=P((r.data&&r.data.text)||'');if(g.length&&g[0].score>=30)return g}
+  return []}
+$('#sShot').onclick=async()=>{const crop=grab(),full=grab(true);if(!full)return;
+  closeScan();const my=++job;S.im=full;S.rot=-1;showRot(0);S.cands=[];S.busy=true;drawForm();
+  $('#rs').innerHTML='<span class="busy"></span>Đang đọc mã trong khung…';
+  let got=[];try{if(crop)got=await quick(crop)}catch(e){}
+  if(my!==job)return;
+  if(got.length){S.cands=got.map(x=>Object.assign(x,{rot:0}));S.busy=false;drawForm();pick(S.cands[0]);
+    try{navigator.vibrate&&navigator.vibrate(60)}catch(e){}
+    $('#rs').textContent='Đã đọc mã trong khung. Nếu sai, chạm mã khác hoặc bấm “Xoay ảnh” để đọc cả ảnh.';return}
+  recog(full,0,false)};
+$('#sTorch').onclick=async()=>{try{const tr=SC.stream.getVideoTracks()[0];SC.torch=!SC.torch;await tr.applyConstraints({advanced:[{torch:SC.torch}]});$('#sTorch').textContent=SC.torch?'Tắt đèn':'Đèn'}catch(e){}};
+
+/* tách mã hàng từ chữ đọc được */
+const NAMES=[[/RELIEF|LIMITER|限压阀|泄压阀/i,'Van an toàn (van xả áp)'],[/SUCTION CONTROL/i,'Van định lượng (SCV)'],[/孔式喷油嘴|喷油嘴|喷嘴|NOZZLE|DLLA|DSLA|DLLP/i,'Béc phun (nozzle)'],[/压力传感器|PRESSURE SENSOR|传感器/i,'Cảm biến áp suất ray'],
+  [/计量单元|计量阀|IMV|SCV|METERING/i,'Van định lượng (SCV/IMV)'],[/喷油器|INJECTOR/i,'Kim phun'],[/控制阀|VALVE|阀/i,'Van điều khiển'],[/高压泵|PUMP/i,'Bơm cao áp']];
+const BRANDS=[[/BOSCH|博世/i,'Bosch'],[/DENSO|电装|電装/i,'Denso'],[/DELPHI|德尔福/i,'Delphi'],[/SIEMENS|CONTINENTAL/i,'Siemens/Continental']];
+const BAD=/^(MADE|TURKEY|INDIA|CHINA|GERMANY|PART|PARTNO|PARTNAME|NOZZLE|BOSCH|DENSO|DELPHI|TECHNOLOGIES|ERC|EAC|ROBERT|GMBH|KARLSRUHE|STPCS|PCS|CRIMVKIT|MONACO|FABRIQUE|INDE|X\d+|\d{1,3})$/;
+/* mã gần giống mã đã có trong kho (đọc sai 1–2 ký tự) */
+function lev(a,b){if(Math.abs(a.length-b.length)>2)return 9;const d=[];for(let i=0;i<=a.length;i++){d[i]=[i];for(let j=1;j<=b.length;j++)d[i][j]=i?Math.min(d[i-1][j]+1,d[i][j-1]+1,d[i-1][j-1]+(a[i-1]===b[j-1]?0:1)):j}return d[a.length][b.length]}
+function near(k){if(k.length<6)return null;let best=null,bd=9;for(const q in S.prods){const d=lev(k,q);if(d<bd){bd=d;best=q}}return bd<=(k.length>=9?2:1)?best:null}
+function pretty(k,code){if(/^F[0-9A-Z]{9}$/.test(k)&&/^F0/.test(k))return k[0]+' '+k.slice(1,3)+' '+k[3]+' '+k.slice(4,7)+' '+k.slice(7);
+  if(/^0\d{9}$/.test(k)&&!/-/.test(code))return k[0]+' '+k.slice(1,4)+' '+k.slice(4,7)+' '+k.slice(7);return code}
+function fixDigits(x){/* chữ O, I đọc nhầm khi nằm cạnh chữ số */
+  for(let i=0;i<2;i++)x=x.replace(/(\d)O|O(\d)/g,(m,a,b)=>a?a+'0':'0'+b).replace(/(\d)[IL|](\d)/g,'$11$2');
+  return x.replace(/\b[F0O]\s?[O0]{2}\s?R\b/g,'F 00 R')}
+function parse(lines,text){
+  const RAW=lines.join('\n').toUpperCase();
+  lines=lines.map(l=>fixDigits(l.toUpperCase()));
+  const T=lines.join('\n'),U=T,out=[],seen=new Set();
+  const add=(code,score)=>{code=code.trim().replace(/[ ]+/g,' ');let k=key(code);if(k.length<4||k.length>16||seen.has(k)||BAD.test(k))return;
+    if(/^\d{12,14}$/.test(k))return;/* mã vạch EAN */ if(/^20[1-3]\d(0[1-9]|1[0-2])\d{0,3}$/.test(k))return;/* ngày sản xuất */ if(/^400\d{7}$/.test(k))return;/* số điện thoại */
+    if(!/\d/.test(k))return;if(!S.prods[k]){const f=near(k);if(f){k=f;code=S.prods[f].code;if(seen.has(k))return}}if(S.prods[k])score+=100;seen.add(k);out.push({code:S.prods[k]?S.prods[k].code:pretty(k,code),score})};
+  // Bosch 10 ký tự: 0 433 172 299 / F 00 R J02 561 / 0 281 006 425
+  for(const m of U.matchAll(/\b([0F]) ?([0-9]{2}|0[0-9A-Z]) ?([0-9A-Z]) ?([0-9A-Z]{3}) ?([0-9]{3})\b/g))add(m[0],60);
+  // Bosch mã F: F 00 R J01 692 — sửa chữ O thừa/nhầm (J0O1 -> J01, FO00R -> F00R)
+  for(const m of RAW.matchAll(/\bF ?[O0]{2,3} ?([A-Z]) ?([0-9A-Z][0-9A-Z ]{5,9})/g)){
+    let t=m[2].replace(/[ ]/g,'');while(t.length>6&&/[0O]O|O[0O]/.test(t))t=t.replace(/0O|O0|OO/,'0');
+    if(t.length<6)continue;t=t.slice(0,6);t=t[0]+t.slice(1).replace(/O/g,'0').replace(/[IL]/g,'1');
+    if(/^[A-Z0-9]\d{5}$/.test(t))add('F00'+m[1]+t,60)}
+  // Nguyên dòng mã in trên nhãn gồm các cụm số/chữ cách nhau (vd 0 433 171 1610): lấy đúng như in
+  for(const ln of lines){const t=ln.trim().replace(/[ ]*-[ ]*[0-9A-Z]{2,4}$/,'');
+    if(/^[0-9A-Z]{1,4}( [0-9A-Z]{2,4}){2,4}$/.test(t)&&(t.match(/\d/g)||[]).length>=8&&!/[㐀-鿿]/.test(t))add(t,62)}
+  // Bosch 1 410 Z00 014 / 0 433 172 299 (nhóm 1-3-3-3, có chữ)
+  for(const m of U.matchAll(/(?:^|[^0-9A-Z])([0-9]) ([0-9A-Z]{3}) ?([0-9A-Z]{3}) ([0-9A-Z]{3})(?![0-9A-Z])/gm))add(m.slice(1,5).join(' '),60);
+  for(const m of U.matchAll(/(?:^|[^0-9])(0\d{9})-?000(?![0-9])/gm))add(m[1],55);
+  // Siemens/Continental M 0019 P 140
+  for(const m of U.matchAll(/\b([A-Z]) ?(\d{4}) ?([A-Z]) ?(\d{3})\b/g))add(m.slice(1,5).join(' '),58);
+  // Bosch bị mất/đọc nhầm số 0 đầu: J 281 002 315 -> 0 281 002 315
+  for(const m of U.matchAll(/(?:^|[^0-9A-Z])([0-9A-Z]?) ?(\d{3})[ .,]?(\d{3})[ .,]?(\d{3})(?![0-9])/gm))add((/\d/.test(m[1])?m[1]:'0')+' '+m[2]+' '+m[3]+' '+m[4],/\d/.test(m[1])?56:52);
+  // mã F bị che số cuối: F 00 R J01 69
+  for(const m of U.matchAll(/\bF ?00 ?R ?([0-9A-Z]{3}) ?(\d{1,2})\b/g))add(m[0],25);
+  // 1465ZS0130-000 / 0928400818-000
+  for(const m of U.matchAll(/\b([0-9A-Z]{10})-0{3}\b/g))add(m[1],55);
+  // Denso 093400-1059, 295050-0460
+  for(const m of U.matchAll(/(\d{6}) ?- ?(\d{4})(?!\d)/g))add(m[1]+'-'+m[2],55);
+  // Delphi 85PP30-02, 9308-621C
+  for(const m of U.matchAll(/\b(\d{2}[A-Z]{2}\d{2}-\d{2}|\d{4}-\d{3}[A-Z])\b/g))add(m[1],50);
+  // béc: DLLA 153 P 1609
+  for(const m of U.matchAll(/\b(D[LS]L[AP]) ?(\d{2,3}) ?([A-Z]{1,2}) ?(\d{3,4})\b/g))add(m[0],35);
+  // các dòng ngắn còn lại có cả chữ và số: L357PBC, J379, G3S117, 28525582
+  for(const ln of lines){const l=ln.toUpperCase().trim();
+    if(/[㐀-鿿]/.test(l))continue;
+    for(const w of l.split(/[ ]{2,}|[,;:]/)){const t=w.trim();if(!/^[A-Z0-9][A-Z0-9\-]{2,14}$/.test(t))continue;
+      const k=key(t);if(/^\d{5,7}$/.test(k))continue;/* mảnh mã vạch */if(/^-|-0{3}$/.test(t)||(/-\d{3}$/.test(t)&&k.length<=4))continue;
+      add(t,(/[A-Z]/.test(k)&&/\d/.test(k)?30:/^\d{8}$/.test(k)?28:10)+(k.length>=6?5:0))}}
+  out.sort((a,b)=>b.score-a.score);
+  let qty=0;const q=T.match(/(?:QTY|数量|數量)[:：]?\s*\n?\s*(\d{1,3})\b|(\d+)\s*只|\bX\s?(\d{1,3})\b|(\d+)\s*St\s*\/\s*Pcs?/i);if(q)qty=+(q[1]||q[2]||q[3]||q[4]||q[5])||0;
+  const name=(NAMES.find(n=>n[0].test(T))||[])[1]||'',brand=(BRANDS.find(b=>b[0].test(T))||[])[1]||'';
+  return out.slice(0,6).map((c,i)=>({code:c.code,brand,name,qty:i===0?qty:0,known:!!S.prods[key(c.code)],score:c.score}));
+}
+/* ---------- tồn kho, lịch sử, chi tiết ---------- */
+function match(p,q){if(!q)return true;const k=key(q);return (k&&key(p.code).includes(k))||(p.name||'').toLowerCase().includes(q.toLowerCase())||(p.brand||'').toLowerCase().includes(q.toLowerCase())}
+function drawStock(){
+  const q=$('#q').value.trim(),ps=Object.entries(S.prods).filter(([k,p])=>match(p,q)).sort((a,b)=>a[1].code.localeCompare(b[1].code));
+  $('#list').innerHTML=ps.length?ps.map(([k,p])=>`<li data-k="${esc(k)}" class="${p.qty<=0?'zero':''}"><div><div class="c code">${esc(p.code)}</div><div class="n">${esc([p.brand,p.name].filter(Boolean).join(' · ')||'Chưa có tên')}</div></div>
+    <div class="q">${fmt(p.qty)}<small>${p.price?'nhập '+fmtY(p.price)+' ¥':'chưa có giá nhập'}</small><small>${p.sell?'bán '+fmt(p.sell)+' VND':'chưa có giá bán'}</small></div></li>`).join('')
+    :`<li class="empty" style="display:block;cursor:default">${q?'Không tìm thấy mã “'+esc(q)+'”':'Kho đang trống. Vào tab Nhập hàng để thêm.'}</li>`;
+}
+function moveRow(m){return `<li style="cursor:default"><div><div class="c code"><span class="tag ${m.type}">${m.type==='in'?'NHẬP':'XUẤT'}</span>${esc(m.code)}</div><div class="n">${esc(tm(m.ts))}${m.note?' · '+esc(m.note):''}</div></div>
+  <div class="q">${m.type==='in'?'+':'−'}${fmt(m.qty)}<small>${m.type==='in'&&m.price?'nhập '+fmtY(m.price)+' ¥ · ':''}${m.type==='out'&&m.sell?'bán '+fmt(m.sell)+' VND · ':''}còn ${fmt(m.after)}</small></div></li>`}
+function drawLog(){
+  const q=$('#q2').value.trim(),k=key(q),ms=S.moves.filter(m=>!k||m.key.includes(k)).slice(0,300);
+  $('#logList').innerHTML=ms.length?ms.map(moveRow).join(''):'<li class="empty" style="display:block;cursor:default">Chưa có giao dịch.</li>';
+}
+function stats(){
+  const ps=Object.values(S.prods);
+  $('#stSku').textContent=fmt(ps.length);
+  $('#stQty').textContent=fmt(ps.reduce((s,p)=>s+(p.qty||0),0));
+  const tv=ps.reduce((s,p)=>s+(p.qty||0)*(p.price||0),0);$('#stVal').textContent=fmtY(tv)+' ¥';$('#stValL').textContent='giá trị tồn (giá nhập ¥)';
+}
+function openDetail(k){
+  const p=S.prods[k];if(!p)return;const D=$('#dlg');
+  const ms=S.moves.filter(m=>m.key===k).slice(0,30);
+  D.innerHTML=`<div class="dh"><div><h2 class="code">${esc(p.code)}</h2><div class="n" style="color:var(--mut)">Tồn kho: <b style="color:var(--ink);font-size:20px">${fmt(p.qty)}</b> cái · cập nhật ${esc(tm(p.updated))}</div></div><button class="x" data-a="close" aria-label="Đóng">×</button></div>
+  <div class="db">
+    <div><label for="dn">Tên hàng</label><input id="dn" value="${esc(p.name)}"></div>
+    <div><label for="dbr">Hãng</label><input id="dbr" value="${esc(p.brand)}"></div>
+    <div><label for="dp">Giá nhập 1 cái (RMB ¥)</label><input id="dp" inputmode="decimal" value="${p.price?esc(fmtY(p.price)):''}"></div>
+    <div><label for="dsl">Giá bán cho khách 1 cái (VND)</label><input id="dsl" class="vnd" inputmode="numeric" value="${p.sell?esc(fmt(p.sell)):''}"></div>
+    <div class="acts"><button class="go" data-a="save" style="background:var(--ink);color:var(--bg)">Lưu thông tin</button></div>
+    <div class="acts"><button class="ghost" data-a="in">Nhập thêm</button><button class="ghost" data-a="out">Xuất hàng</button><button class="ghost del" data-a="del">Xoá mã</button></div>
+    <ul class="rows">${ms.map(moveRow).join('')||'<li class="empty" style="display:block">Chưa có giao dịch.</li>'}</ul>
+  </div>`;
+  D.onclick=async e=>{const a=e.target.closest('[data-a]');if(!a)return;const act=a.dataset.a;
+    if(act==='close')D.close();
+    if(act==='save'){await saveProd(k,{name:$('#dn').value.trim(),brand:$('#dbr').value.trim(),price:numY($('#dp').value),sell:num($('#dsl').value)});toast('Đã lưu');D.close()}
+    if(act==='in'||act==='out'){D.close();setTab(act);$('#fc').value=p.code;fillKnown()}
+    if(act==='del'){if(a.dataset.sure){await delProd(k);toast('Đã xoá mã '+p.code);D.close()}else{a.dataset.sure=1;a.textContent='Bấm lần nữa để xoá'}}
+  };
+  try{D.showModal()}catch(e){D.setAttribute('open','')}
+}
+$('#list').onclick=e=>{const li=e.target.closest('li[data-k]');if(li)openDetail(li.dataset.k)};
+$('#q').addEventListener('input',drawStock);$('#q2').addEventListener('input',drawLog);
+/* xuất file Excel (.xlsx): trang Tồn kho + trang Lịch sử */
+let xlsLib=null;
+function loadXlsx(){if(window.XLSX)return Promise.resolve(window.XLSX);if(xlsLib)return xlsLib;
+  xlsLib=new Promise((res,rej)=>{const sc=document.createElement('script');sc.src='xlsx.full.min.js';sc.onload=()=>res(window.XLSX);sc.onerror=()=>{xlsLib=null;rej(new Error('lib'))};document.head.appendChild(sc)});return xlsLib}
+$('#xlsB').onclick=async()=>{
+  const b=$('#xlsB');b.disabled=true;b.textContent='Đang tạo file…';
+  try{const X=await loadXlsx();const wb=X.utils.book_new();
+    const ps=Object.values(S.prods).sort((a,b)=>a.code.localeCompare(b.code));
+    const inv=[['Mã hàng','Tên hàng','Hãng','Tồn kho (cái)','Giá nhập 1 cái (¥)','Giá bán 1 cái (VND)','Giá trị tồn (¥)','Cập nhật']]
+      .concat(ps.map(p=>[p.code,p.name||'',p.brand||'',p.qty||0,p.price||0,p.sell||0,Math.round((p.qty||0)*(p.price||0)*100)/100,p.updated?tm(p.updated):'']));
+    inv.push([],['Tổng','',ps.length+' mã',ps.reduce((s,p)=>s+(p.qty||0),0),'','',Math.round(ps.reduce((s,p)=>s+(p.qty||0)*(p.price||0),0)*100)/100,'']);
+    const w1=X.utils.aoa_to_sheet(inv);w1['!cols']=[{wch:20},{wch:26},{wch:12},{wch:12},{wch:16},{wch:16},{wch:16},{wch:18}];
+    X.utils.book_append_sheet(wb,w1,'Tồn kho');
+    const log=[['Thời gian','Loại','Mã hàng','Tên hàng','Số lượng','Giá nhập 1 cái (¥)','Giá bán 1 cái (VND)','Còn lại sau','Ghi chú']]
+      .concat(S.moves.map(m=>[tm(m.ts),m.type==='in'?'Nhập':'Xuất',m.code,m.name||'',m.qty,m.type==='in'?(m.price||0):'',m.type==='out'?(m.sell||0):'',m.after,m.note||'']));
+    const w2=X.utils.aoa_to_sheet(log);w2['!cols']=[{wch:18},{wch:6},{wch:20},{wch:24},{wch:9},{wch:16},{wch:16},{wch:11},{wch:28}];
+    X.utils.book_append_sheet(wb,w2,'Lịch sử');
+    const d=new Date(),pad=n=>String(n).padStart(2,'0'),name=`Kho-phu-tung-${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}.xlsx`;
+    const mime='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+    if(window.NativeFile){const r=String(window.NativeFile.save(name,X.write(wb,{bookType:'xlsx',type:'base64'}),mime)||'');
+      if(r.startsWith('ERR'))toast('Không lưu được file: '+r.slice(4));else toast(r?'Đã lưu vào '+r+'. Chọn app để gửi file.':'Chọn app để gửi file Excel.')}
+    else{X.writeFile(wb,name);toast('Đã tạo file '+name)}
+  }catch(e){toast('Không tạo được file Excel')}
+  b.disabled=false;b.textContent='Xuất Excel'};
+
+/* ---------- tab ---------- */
+function setTab(t){
+  S.tab=t;document.querySelectorAll('.tabs button').forEach(b=>b.setAttribute('aria-selected',b.dataset.t===t));
+  $('#pIn').hidden=!(t==='in'||t==='out');$('#pStock').hidden=t!=='stock';$('#pLog').hidden=t!=='log';
+  if(t==='in'||t==='out'){S.cands=[];S.img=null;S.im=null;drawForm()}
+}
+document.querySelector('.tabs').onclick=e=>{const b=e.target.closest('button');if(b)setTab(b.dataset.t)};
+function render(){stats();drawStock();drawLog();if(S.tab==='in'||S.tab==='out'){const dl=$('#codes');if(dl)dl.innerHTML=Object.values(S.prods).map(p=>`<option value="${esc(p.code)}">${esc(p.name)}</option>`).join('');live()}}
+async function copyText(t){try{await navigator.clipboard.writeText(t);return true}catch(e){}
+  const a=document.createElement('textarea');a.value=t;a.style.position='fixed';a.style.opacity='0';document.body.appendChild(a);a.select();
+  let ok=false;try{ok=document.execCommand('copy')}catch(e){}a.remove();return ok}
+/* giá VND: tự thêm dấu chấm ngay khi gõ (480000 -> 480.000) */
+document.addEventListener('input',e=>{const el=e.target;if(!el.classList||!el.classList.contains('vnd'))return;
+  const before=el.value,pos=el.selectionStart==null?before.length:el.selectionStart,dl=(before.slice(0,pos).match(/\d/g)||[]).length;
+  const d=before.replace(/\D/g,'').replace(/^0+(?=\d)/,'').slice(0,12);el.value=d?Number(d).toLocaleString('vi-VN'):'';
+  let i=0,c=0;while(i<el.value.length&&c<dl){if(/\d/.test(el.value[i]))c++;i++}try{el.setSelectionRange(i,i)}catch(err){}},true);
+let tt;function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('on'),3200)}
+
+$('#bk').onclick=()=>{const D=$('#dlg');
+  D.innerHTML=`<div class="dh"><div><h2>Sao lưu / Khôi phục</h2><div style="color:var(--mut);font-size:14px">Dữ liệu chỉ nằm trên máy này. Nên sao lưu định kỳ: bấm Sao chép rồi dán vào Zalo, ghi chú hoặc email của bạn.</div></div><button class="x" data-a="close" aria-label="Đóng">×</button></div>
+  <div class="db"><button class="go" data-a="copy" style="background:var(--ink);color:var(--bg)">Sao chép dữ liệu sao lưu</button>
+  <label for="rt">Khôi phục: dán dữ liệu đã sao lưu vào đây</label><textarea id="rt" rows="5" style="min-height:120px"></textarea>
+  <button class="ghost del" data-a="restore">Khôi phục (ghi đè dữ liệu hiện tại)</button></div>`;
+  D.onclick=async e=>{const a=e.target.closest('[data-a]');if(!a)return;
+    if(a.dataset.a==='close')D.close();
+    if(a.dataset.a==='copy'){toast(await copyText(JSON.stringify({app:'kho-phu-tung',v:2,at:Date.now(),cur:'RMB',prods:S.prods,moves:S.moves}))?'Đã sao chép dữ liệu sao lưu':'Không sao chép được')}
+    if(a.dataset.a==='restore'){let d;try{d=JSON.parse($('#rt').value)}catch(err){toast('Dữ liệu dán vào không đúng');return}
+      if(!d||typeof d.prods!=='object'){toast('Dữ liệu dán vào không đúng');return}
+      if(!a.dataset.sure){a.dataset.sure=1;a.textContent='Bấm lần nữa để ghi đè';return}
+      if(CL.on){const ops=toOps(d,{prods:{},moves:{}},'r'+Date.now().toString(36));putMany([['',{prods:{},moves:{}}]].concat(ops))}else{S.prods=d.prods;S.moves=Array.isArray(d.moves)?d.moves:[];saveLocal();render()}toast('Đã khôi phục '+Object.keys(S.prods).length+' mã hàng');D.close()}};
+  try{D.showModal()}catch(e){D.setAttribute('open','')}
+};
+
+drawForm();render();
+/* màn hình tài khoản */
+modeEl.onclick=()=>{const D=$('#dlg');
+  if(CL.on){const n=CL.out.length;
+    D.innerHTML=`<div class="dh"><div><h2>Tài khoản đồng bộ</h2><div style="color:var(--mut);font-size:14px">Đăng nhập cùng tài khoản này trên điện thoại khác để dùng chung danh sách hàng và số lượng tồn.</div></div><button class="x" data-a="close" aria-label="Đóng">×</button></div>
+    <div class="db"><div><b>${esc(CL.email)}</b><br><span style="color:var(--mut)">${n?(CL.err?'Mất mạng, còn '+n+' thay đổi chờ gửi':'Đang gửi '+n+' thay đổi…'):(CL.live?'Đã đồng bộ':'Đang kết nối…')}</span></div>
+    <button class="ghost del" data-a="out">Đăng xuất khỏi máy này</button></div>`}
+  else D.innerHTML=`<div class="dh"><div><h2>Đăng nhập để đồng bộ</h2><div style="color:var(--mut);font-size:14px">Dùng cùng một email và mật khẩu trên mọi điện thoại của cửa hàng. Hàng hoá, số lượng tồn và lịch sử sẽ tự đồng bộ. Dữ liệu đang có trên máy này sẽ được đưa vào tài khoản.</div></div><button class="x" data-a="close" aria-label="Đóng">×</button></div>
+    <form class="db" id="lf" autocomplete="on"><div><label for="le">Email</label><input id="le" type="email" autocomplete="username" required placeholder="vd: khohang@gmail.com"></div>
+    <div><label for="lp">Mật khẩu (ít nhất 6 ký tự)</label><input id="lp" type="password" autocomplete="current-password" required minlength="6"></div>
+    <div id="lerr" style="color:var(--out);font-weight:600"></div>
+    <button class="go" data-a="in" style="background:var(--in)">Đăng nhập</button><button type="button" class="ghost" data-a="up">Tạo tài khoản mới</button></form>`;
+  const go=async kind=>{const e=$('#le').value.trim(),p=$('#lp').value;$('#lerr').textContent='';if(!e||!p){$('#lerr').textContent='Nhập email và mật khẩu.';return}
+    D.querySelectorAll('button').forEach(b=>b.disabled=true);$('#lerr').innerHTML='<span class="busy"></span>Đang kết nối…';
+    try{const j=await authCall(kind,e,p);Object.assign(CL,{on:true,uid:j.localId,email:j.email||e,id:j.idToken,refresh:j.refreshToken,exp:Date.now()+(+j.expiresIn||3600)*1000,
+        R:LS.get('kho.cache.'+j.localId)||{prods:{},moves:{}},out:LS.get('kho.out.'+j.localId)||[],err:false});saveSess();
+      await startCloud(true);D.close();toast(kind==='signUp'?'Đã tạo tài khoản và bật đồng bộ':'Đã đăng nhập, đang đồng bộ');
+    }catch(err){if(CL.on&&!CL.R)logout(true);$('#lerr').textContent=err.message||'Lỗi';D.querySelectorAll('button').forEach(b=>b.disabled=false)}};
+  D.onclick=e=>{const a=e.target.closest('[data-a]');if(!a)return;const act=a.dataset.a;
+    if(act==='close')D.close();
+    if(act==='in'){e.preventDefault();go('signInWithPassword')}
+    if(act==='up'){e.preventDefault();go('signUp')}
+    if(act==='out'){if(!a.dataset.sure){a.dataset.sure=1;a.textContent=CL.out.length?'Còn '+CL.out.length+' thay đổi chưa gửi! Bấm lần nữa để vẫn đăng xuất':'Bấm lần nữa để đăng xuất';return}
+      logout();toast('Đã đăng xuất. Dữ liệu vẫn còn trên máy này.');D.close()}};
+  const f=$('#lf');if(f)f.onsubmit=e=>{e.preventDefault();go('signInWithPassword')};
+  try{D.showModal()}catch(e){D.setAttribute('open','')}
+};
+loadLocal().then(()=>{const ss=LS.get('kho.auth');
+  if(ss&&ss.uid&&ss.refresh){Object.assign(CL,{on:true,uid:ss.uid,email:ss.email||'',id:ss.id||'',refresh:ss.refresh,exp:+ss.exp||0,
+      R:LS.get('kho.cache.'+ss.uid),out:LS.get('kho.out.'+ss.uid)||[]});
+    if(CL.R){CL.R=normR(CL.R);startCloud(false)}else{CL.R={prods:{},moves:{}};startCloud(true).catch(()=>{CL.err=true;setStatus();setTimeout(()=>startCloud(true).catch(()=>{}),15000)})}}
+  setStatus();render()});
+addEventListener('online',()=>{if(CL.on){flush();if(!CL.live)listen()}});
+setInterval(()=>{if(CL.on){if(CL.out.length)flush();if(!CL.live)listen()}},30000);
+setInterval(()=>{if(CL.on)listen()},45*60000);/* làm mới phiên kết nối trước khi hết hạn */
+setTimeout(()=>{ocrWorker().catch(()=>{})},800);/* chuẩn bị sẵn bộ đọc chữ */
+}
+</script>
+</body>
+</html>

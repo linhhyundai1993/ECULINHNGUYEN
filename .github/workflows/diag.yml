@@ -6,15 +6,11 @@ jobs:
   diag:
     runs-on: ubuntu-latest
     steps:
-      - name: Check rules
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install playwright && python -m playwright install --with-deps chromium
+      - name: E2E
         run: |
-          K=AIzaSyCmZ-QLJuU0p-z38ypGUlNs2aTgHci_8ak
-          DB=https://may-chu-kho-hang-default-rtdb.asia-southeast1.firebasedatabase.app
-          R=$(curl -s -X POST "https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=$K" -H 'Content-Type: application/json' -d '{"email":"claude-kiem-tra-xoa-ngay@example.com","password":"kiemtra123456","returnSecureToken":true}')
-          echo "== signUp: $(echo "$R" | python3 -c 'import sys,json;d=json.load(sys.stdin);print(d.get("error",{}).get("message") or ("OK uid="+d["localId"]))')"
-          T=$(echo "$R" | python3 -c 'import sys,json;print(json.load(sys.stdin).get("idToken",""))')
-          U=$(echo "$R" | python3 -c 'import sys,json;print(json.load(sys.stdin).get("localId",""))')
-          echo "== GET own data:"; curl -s "$DB/kho/$U.json?auth=$T"; echo
-          echo "== PUT own data:"; curl -s -X PUT "$DB/kho/$U/test.json?auth=$T" -d '"ok"'; echo
-          curl -s -X DELETE "$DB/kho/$U.json?auth=$T" >/dev/null
-          echo "== delete test user:"; curl -s -X POST "https://identitytoolkit.googleapis.com/v1/accounts:delete?key=$K" -H 'Content-Type: application/json' -d "{\"idToken\":\"$T\"}"; echo
+          cd diag && (python -m http.server 8000 >/dev/null 2>&1 &) && sleep 1 && python -u e2e.py
