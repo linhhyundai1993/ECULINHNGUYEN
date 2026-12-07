@@ -181,7 +181,7 @@ const modeEl=$('#mode');
 modeEl.textContent='Lưu trên máy này';
 
 /* ---------- tài khoản & đồng bộ nhiều điện thoại (Firebase) ---------- */
-const FB=Object.assign({key:'__FIREBASE_API_KEY__',db:'https://may-chu-kho-hang-default-rtdb.asia-southeast1.firebasedatabase.app',
+const FB=Object.assign({key:'AIzaSyCmZ-QLJuU0p-z38ypGUlNs2aTgHci_8ak',db:'https://may-chu-kho-hang-default-rtdb.asia-southeast1.firebasedatabase.app',
   auth:'https://identitytoolkit.googleapis.com/v1/accounts:',tok:'https://securetoken.googleapis.com/v1/token'},window.__FBTEST||{});
 const LS={get:k=>{try{return JSON.parse(localStorage.getItem(k)||'null')}catch(e){return null}},set:(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
 const DEV=LS.get('kho.dev')||(()=>{const d=Math.random().toString(36).slice(2,10);LS.set('kho.dev',d);return d})();
@@ -199,7 +199,7 @@ const AUTHMSG={EMAIL_EXISTS:'Email này đã có tài khoản. Hãy bấm Đăng
 async function authCall(kind,email,pass){let r;try{r=await fetch(FB.auth+kind+'?key='+FB.key,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email,password:pass,returnSecureToken:true})})}
   catch(e){throw new Error('Không có mạng, kiểm tra kết nối rồi thử lại.')}
   const j=await r.json().catch(()=>({}));if(!r.ok){const m=String((j.error&&j.error.message)||'');
-    if(/WEAK_PASSWORD/.test(m))throw new Error('Mật khẩu phải có ít nhất 6 ký tự.');throw new Error(AUTHMSG[m.split(' ')[0]]||('Lỗi: '+m))}return j}
+    if(/WEAK_PASSWORD/.test(m))throw new Error('Mật khẩu phải có ít nhất 6 ký tự.');if(/API_KEY|API key/i.test(m))throw new Error('Cấu hình Firebase (apiKey) chưa đúng, hãy báo lại để sửa.');throw new Error(AUTHMSG[m.split(' ')[0]]||('Lỗi: '+m))}return j}
 async function token(){if(CL.id&&Date.now()<CL.exp-120000)return CL.id;
   const r=await fetch(FB.tok+'?key='+FB.key,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'grant_type=refresh_token&refresh_token='+encodeURIComponent(CL.refresh)});
   const j=await r.json().catch(()=>({}));
