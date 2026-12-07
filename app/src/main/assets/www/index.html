@@ -172,6 +172,15 @@ dialog::backdrop{background:#0008}
     <div class="sres" id="sres">Đang mở camera…</div></div>
   <div class="sbar"><button type="button" id="sClose">Đóng</button><button type="button" id="sTorch" hidden>Đèn</button><button type="button" id="sShot" class="big">Chụp &amp; đọc mã</button></div>
 </div>
+<style>
+#menu{width:min(420px,94vw);margin:auto auto 12px;border:0;border-radius:16px;padding:0;background:var(--card);color:var(--ink)}
+#menu::backdrop{background:#0008}
+#menu .mh{padding:14px 18px;border-bottom:1px solid var(--rule)}#menu .mh b{font-size:20px}
+#menu .mi{display:block;width:100%;text-align:left;min-height:54px;padding:0 18px;border:0;border-bottom:1px solid var(--rule);background:none;font-size:17px;font-weight:600}
+#menu .mi.del{color:var(--out)}#menu .mi:last-child{border-bottom:0}
+.rows li,.chip{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+</style>
+<dialog id="menu"></dialog>
 <dialog id="dlg"></dialog>
 <div class="toast" id="toast" role="status"></div>
 </div>
@@ -359,9 +368,21 @@ async function saveProd(k,patch){
   if(CL.on)putMany([['prods/'+k,stripP(p)]]);else{S.prods[k]=p;saveLocal();render()}
 }
 async function delProd(k){
-  if(CL.on)putMany([['prods/'+k,null]].concat(Object.entries(CL.R.moves).filter(([id,m])=>m&&m.key===k).map(([id])=>['moves/'+id,null])));
-  else{delete S.prods[k];saveLocal();render()}
+  if(CL.on)putMany([['prods/'+k,null],['imgs/'+k,null]].concat(Object.entries(CL.R.moves).filter(([id,m])=>m&&m.key===k).map(([id])=>['moves/'+id,null])));
+  else{delete S.prods[k];if(S.imgs)delete S.imgs[k];saveImgs();saveLocal();render()}
 }
+/* đổi mã số / tên hàng: lịch sử và ảnh đi theo mã mới */
+function renameProd(k,code,name){code=String(code||'').trim().replace(/\s+/g,' ');const nk=key(code),p=S.prods[k];if(!p)throw new Error('Không tìm thấy mã');
+  if(!nk)throw new Error('Mã hàng không được để trống');
+  if(nk!==k&&S.prods[nk])throw new Error('Mã '+S.prods[nk].code+' đã có trong kho');
+  const np=Object.assign({},p,{code,name:name,updated:Date.now()});
+  if(CL.on){const ops=[];if(nk!==k){ops.push(['prods/'+k,null]);
+      for(const [id,m] of Object.entries(CL.R.moves))if(m&&m.key===k)ops.push(['moves/'+id,Object.assign({},m,{key:nk,code})]);
+      const im=(CL.R.imgs||{})[k];if(im){ops.push(['imgs/'+nk,im]);ops.push(['imgs/'+k,null])}}
+    ops.push(['prods/'+nk,stripP(np)]);putMany(ops)}
+  else{delete S.prods[k];S.prods[nk]=np;for(const m of S.moves)if(m.key===k){m.key=nk;m.code=code}
+    if(S.imgs&&S.imgs[k]&&nk!==k){S.imgs[nk]=S.imgs[k];delete S.imgs[k];saveImgs()}saveLocal();render()}
+  return nk}
 
 /* ---------- form nhập / xuất ---------- */
 const camIco='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>';
@@ -656,7 +677,7 @@ function drawStock(){
     <div class="q">${fmt(p.qty)}<small>${p.price?'nhập '+fmtY(p.price)+' ¥':'chưa có giá nhập'}</small><small>${p.sell?'bán '+fmt(p.sell)+' VND':'chưa có giá bán'}</small></div></li>`).join('')
     :`<li class="empty" style="display:block;cursor:default">${q?'Không tìm thấy mã “'+esc(q)+'”':'Kho đang trống. Vào tab Nhập hàng để thêm.'}</li>`;
 }
-function moveRow(m){return `<li style="cursor:default"><div><div class="c code"><span class="tag ${m.type}">${m.type==='in'?'NHẬP':'XUẤT'}</span>${esc(m.code)}</div><div class="n">${esc(tm(m.ts))}${m.cust?' · Khách: <b>'+esc(m.cust)+'</b>':''}${m.note?' · '+esc(m.note):''}</div></div>
+function moveRow(m){return `<li style="cursor:default" data-k="${esc(m.key)}" data-mv="1"><div><div class="c code"><span class="tag ${m.type}">${m.type==='in'?'NHẬP':'XUẤT'}</span>${esc(m.code)}</div><div class="n">${esc(tm(m.ts))}${m.cust?' · Khách: <b>'+esc(m.cust)+'</b>':''}${m.note?' · '+esc(m.note):''}</div></div>
   <div class="q">${m.type==='in'?'+':'−'}${fmt(m.qty)}<small>${m.type==='in'&&m.price?'nhập '+fmtY(m.price)+' ¥'+(m.rate?' (tỷ giá '+fmt(m.rate)+')':'')+' · ':''}${m.type==='out'&&m.sell?'bán '+fmt(m.sell)+' VND · ':''}còn ${fmt(m.after)}</small></div></li>`}
 /* lịch sử: chia Nhập / Xuất, tìm theo mã-tên-khách, lọc theo tháng hoặc ngày, tổng tiền */
 let LT='out';
@@ -733,7 +754,34 @@ $('#stC').onclick=()=>{const D=$('#dlg');const ins=S.moves.filter(m=>m.type==='i
   D.onclick=e=>{const a=e.target.closest('[data-a]');if(a&&a.dataset.a==='close')D.close()};
   bankRate().then(r=>{const el=$('#vtoday');if(!el)return;el.innerHTML=r?`<span>Theo tỷ giá ${esc(r.src)} hôm nay (bán ra <b style="font-size:16px">${fmt(r.sell)}</b>)</span><span>≈ <b style="font-size:22px">${fmt(ty*r.sell)}</b> VND</span>`:'<span>Chưa lấy được tỷ giá hôm nay (không có mạng).</span>'});
   try{D.showModal()}catch(e){D.setAttribute('open','')}};
-$('#list').onclick=e=>{const li=e.target.closest('li[data-k]');if(li)openDetail(li.dataset.k)};
+$('#list').onclick=e=>{if(LP.fired){LP.fired=false;return}const li=e.target.closest('li[data-k]');if(li)openDetail(li.dataset.k)};
+/* nhấn giữ một mã: sửa tên / mã, sao chép, xoá */
+const LP={t:0,fired:false,x:0,y:0};
+function prodMenu(k){const p=S.prods[k];if(!p)return;const M=$('#menu');
+  M.innerHTML=`<div class="mh"><b class="code">${esc(p.code)}</b><div style="color:var(--mut)">${esc(p.name||'Chưa có tên')} · còn ${fmt(p.qty)} cái</div></div>
+  <button class="mi" data-m="edit">Sửa tên / mã hàng</button><button class="mi" data-m="cc">Sao chép mã</button><button class="mi" data-m="cn">Sao chép tên</button>
+  <button class="mi" data-m="det">Xem chi tiết</button><button class="mi del" data-m="del">Xoá mã</button><button class="mi" data-m="x" style="color:var(--mut)">Đóng</button>`;
+  M.onclick=e=>{const b=e.target.closest('[data-m]');if(!b){if(e.target===M)M.close();return}const m=b.dataset.m;
+    if(m==='x')M.close();
+    if(m==='cc'){copyText(p.code).then(ok=>toast(ok?'Đã sao chép mã '+p.code:'Không sao chép được'));M.close()}
+    if(m==='cn'){if(!p.name){toast('Mã này chưa có tên');return}copyText(p.name).then(ok=>toast(ok?'Đã sao chép tên: '+p.name:'Không sao chép được'));M.close()}
+    if(m==='det'){M.close();openDetail(k)}
+    if(m==='del'){if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Bấm lần nữa để xoá '+p.code+' (cả lịch sử)';return}delProd(k);toast('Đã xoá mã '+p.code);M.close();try{$('#dlg').close()}catch(err){}}
+    if(m==='edit'){M.innerHTML=`<div class="mh"><b>Sửa tên / mã hàng</b><div style="color:var(--mut);font-size:14px">Đổi mã số thì lịch sử nhập xuất và ảnh đi theo mã mới.</div></div>
+      <form class="db" id="ef"><div><label for="ec">Mã hàng</label><input id="ec" class="code" value="${esc(p.code)}" autocomplete="off"></div>
+      <div><label for="en">Tên hàng</label><input id="en" value="${esc(p.name||'')}" autocomplete="off"></div><div id="eerr" style="color:var(--out);font-weight:600"></div>
+      <button class="go" style="background:var(--in)">Lưu</button><button type="button" class="ghost" data-m="x">Huỷ</button></form>`;
+      $('#ef').onsubmit=ev=>{ev.preventDefault();try{renameProd(k,$('#ec').value,$('#en').value.trim());toast('Đã lưu');M.close();try{$('#dlg').close()}catch(err){}}catch(err){$('#eerr').textContent=err.message}};
+      setTimeout(()=>{try{$('#en').focus()}catch(e){}},50)}};
+  try{M.showModal()}catch(e){M.setAttribute('open','')}}
+function lpStart(e){const li=e.target.closest('li[data-k]');if(!li)return;const t=e.touches?e.touches[0]:e;LP.x=t.clientX;LP.y=t.clientY;clearTimeout(LP.t);
+  LP.t=setTimeout(()=>{LP.fired=true;try{navigator.vibrate&&navigator.vibrate(30)}catch(err){}prodMenu(li.dataset.k);setTimeout(()=>{LP.fired=false},800)},550)}
+function lpMove(e){const t=e.touches?e.touches[0]:e;if(Math.abs(t.clientX-LP.x)>10||Math.abs(t.clientY-LP.y)>10)clearTimeout(LP.t)}
+function lpEnd(){clearTimeout(LP.t)}
+for(const el of [document]){el.addEventListener('touchstart',lpStart,{passive:true});el.addEventListener('touchmove',lpMove,{passive:true});el.addEventListener('touchend',lpEnd);el.addEventListener('touchcancel',lpEnd);
+  el.addEventListener('mousedown',e=>{if(e.button===0)lpStart(e)});el.addEventListener('mousemove',lpMove);el.addEventListener('mouseup',lpEnd)}
+document.addEventListener('contextmenu',e=>{if(e.target.closest('li[data-k]'))e.preventDefault()});
+document.addEventListener('click',e=>{if(LP.fired&&e.target.closest('li[data-k]')){e.stopPropagation();e.preventDefault();LP.fired=false}},true);
 $('#q').addEventListener('input',drawStock);$('#q2').addEventListener('input',drawLog);
 /* xuất file Excel (.xlsx): trang Tồn kho + trang Lịch sử */
 let xlsLib=null;
