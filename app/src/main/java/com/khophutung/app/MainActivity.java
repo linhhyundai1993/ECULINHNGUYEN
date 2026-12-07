@@ -119,6 +119,39 @@ public class MainActivity extends Activity {
         }
     }
 
+    /** Lấy tỷ giá ngân hàng (chỉ cho phép vài địa chỉ tỷ giá), trả kết quả cho trang web. */
+    public class HttpBridge {
+        @JavascriptInterface
+        public void get(final String id, final String url) {
+            new Thread(new Runnable() { public void run() {
+                int code = 0; String body = null, err = null;
+                try {
+                    String host = Uri.parse(url).getHost();
+                    if (host == null || !(host.endsWith("vietcombank.com.vn") || host.equals("open.er-api.com")) || !url.startsWith("https://"))
+                        throw new Exception("host");
+                    java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(url).openConnection();
+                    c.setConnectTimeout(10000);
+                    c.setReadTimeout(15000);
+                    c.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 13) KhoPhuTung");
+                    code = c.getResponseCode();
+                    InputStream in = code >= 400 ? c.getErrorStream() : c.getInputStream();
+                    java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream();
+                    byte[] buf = new byte[8192]; int n;
+                    while (in != null && (n = in.read(buf)) > 0 && bo.size() < 2000000) bo.write(buf, 0, n);
+                    body = bo.toString("UTF-8");
+                } catch (Exception e) { err = String.valueOf(e.getMessage()); }
+                try {
+                    JSONObject o = new JSONObject();
+                    o.put("status", code);
+                    if (body != null) o.put("body", body);
+                    if (err != null) o.put("error", err);
+                    final String js = "window.__httpDone&&window.__httpDone(" + JSONObject.quote(id) + "," + o.toString() + ")";
+                    runOnUiThread(new Runnable() { public void run() { if (web != null) web.evaluateJavascript(js, null); } });
+                } catch (Exception e) { }
+            }}).start();
+        }
+    }
+
     private void send(String id, String text, String err) {
         try {
             JSONObject o = new JSONObject();
@@ -144,6 +177,7 @@ public class MainActivity extends Activity {
         setContentView(web);
         web.addJavascriptInterface(new OcrBridge(), "NativeOcr");
         web.addJavascriptInterface(new FileBridge(), "NativeFile");
+        web.addJavascriptInterface(new HttpBridge(), "NativeHttp");
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);

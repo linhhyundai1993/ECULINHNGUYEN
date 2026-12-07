@@ -189,6 +189,33 @@ const ymd=d=>d.getFullYear()+'-'+pad2(d.getMonth()+1)+'-'+pad2(d.getDate());
 const dmy=t=>{const d=new Date(t);return pad2(d.getDate())+'/'+pad2(d.getMonth()+1)+'/'+d.getFullYear()};
 /* ngày chọn trên phiếu -> thời điểm lưu (giữ giờ hiện tại) */
 function lastRate(){const m=(S.moves||[]).find(x=>x.type==='in'&&x.rate>0);return (m&&m.rate)||+LS_get('kho.lastRate')||0}
+/* ---------- tỷ giá CNY ngân hàng Vietcombank (tự cập nhật) ---------- */
+const hp={};let hseq=0;
+window.__httpDone=(id,r)=>{const f=hp[id];if(!f)return;delete hp[id];f(r||{})};
+function httpGet(url){return new Promise(res=>{if(window.NativeHttp){const id='h'+(++hseq);hp[id]=res;setTimeout(()=>{if(hp[id]){delete hp[id];res({error:'timeout'})}},20000);window.NativeHttp.get(id,url)}
+  else fetch(url).then(r=>r.text().then(t=>res({status:r.status,body:t}))).catch(e=>res({error:String(e)}))})}
+const nnum=v=>+String(v||'').replace(/,/g,'')||0;
+async function bankRate(day){const today=ymd(new Date());day=day||today;const ck='kho.br.'+day,c=LS_get(ck);
+  if(c&&(day!==today||Date.now()-c.at<3600e3))return c;
+  const keep=o=>{try{localStorage.setItem(ck,JSON.stringify(o))}catch(e){}return o};
+  let r=await httpGet('https://www.vietcombank.com.vn/api/exchangerates?date='+day);
+  try{const j=JSON.parse(r.body);const x=(j.Data||[]).find(d=>d.currencyCode==='CNY');
+    if(x&&nnum(x.sell))return keep({sell:Math.round(nnum(x.sell)),transfer:Math.round(nnum(x.transfer)),buy:Math.round(nnum(x.cash)),src:'Vietcombank',time:String(j.UpdatedDate||day),day,at:Date.now()})}catch(e){}
+  if(day===today){r=await httpGet('https://portal.vietcombank.com.vn/Usercontrols/TVPortal.TyGia/pXML.aspx');
+    try{const m=String(r.body).match(/CurrencyCode="CNY"[^>]*Buy="([\d,.]+)"[^>]*Transfer="([\d,.]+)"[^>]*Sell="([\d,.]+)"/);
+      if(m)return keep({buy:Math.round(nnum(m[1])),transfer:Math.round(nnum(m[2])),sell:Math.round(nnum(m[3])),src:'Vietcombank',time:(String(r.body).match(/<DateTime>([^<]+)/)||[])[1]||day,day,at:Date.now()})}catch(e){}
+    r=await httpGet('https://open.er-api.com/v6/latest/CNY');
+    try{const j=JSON.parse(r.body);const v=j.rates&&j.rates.VND;if(v)return keep({sell:Math.round(v),src:'tỷ giá thị trường',time:String(j.time_last_update_utc||day),day,at:Date.now()})}catch(e){}}
+  return c||null}
+let rateJob=0;
+async function refreshRate(){const box=$('#brt'),inp=$('#frt');if(!box||!inp)return;const my=++rateJob,day=($('#fdt')&&$('#fdt').value)||ymd(new Date());
+  box.innerHTML='<span class="busy"></span>Đang lấy tỷ giá Vietcombank ngày '+esc(dmy(new Date(day+'T12:00')))+'…';
+  const r=await bankRate(day);if(my!==rateJob||!$('#brt'))return;
+  if(!r){box.innerHTML='Không lấy được tỷ giá ngân hàng (không có mạng). Có thể tự gõ tỷ giá.';return}
+  const kind=LS_get('kho.rateKind')||'sell',btn=(v,t,kd)=>v?`<button type="button" class="chip${kd===kind?' on':''}" data-kind="${kd}" data-rate="${v}" style="min-height:40px;padding:4px 10px">${fmt(v)}<small>${t}</small></button>`:'';
+  box.innerHTML=`<div>${esc(r.src)} · ${esc(dmy(new Date(day+'T12:00')))}${r.src==='Vietcombank'?'':' (không có số liệu ngân hàng)'} — chạm để dùng:</div><div class="chips" style="margin-top:6px">${btn(r.sell,'bán ra','sell')}${btn(r.transfer,'chuyển khoản','transfer')}${btn(r.buy,'mua tiền mặt','buy')}</div>`;
+  box.querySelectorAll('[data-rate]').forEach(b=>b.onclick=()=>{inp.value=fmt(+b.dataset.rate);inp.dataset.auto='1';try{localStorage.setItem('kho.rateKind',JSON.stringify(b.dataset.kind))}catch(e){}box.querySelectorAll('.chip').forEach(x=>x.classList.toggle('on',x===b));live()});
+  if(inp.dataset.auto!=='0'||!inp.value){inp.value=fmt(r[kind]||r.sell);inp.dataset.auto='1'}}
 function LS_get(k){try{return JSON.parse(localStorage.getItem(k)||'null')}catch(e){return null}}
 function tsFor(v){const now=new Date();if(!v||v===ymd(now))return now.getTime();const [y,m,d]=v.split('-').map(Number);
   return new Date(y,m-1,d,now.getHours(),now.getMinutes(),now.getSeconds()).getTime()}
@@ -359,7 +386,7 @@ function drawForm(){
     <div><label for="fq">Số lượng ${out?'xuất':'nhập'}</label><input id="fq" type="number" inputmode="numeric" min="0" step="1" value="0" required></div>
     <div><label for="fdt">Ngày ${out?'xuất':'nhập'} hàng</label><input id="fdt" type="date" value="${ymd(new Date())}" max="${ymd(new Date())}" required></div>
     ${out?`<div class="full"><label for="fk">Tên khách hàng</label><input id="fk" list="custs" placeholder="vd: Anh Hùng – Garage Đức Phát" autocomplete="off"><datalist id="custs">${[...new Set(S.moves.filter(m=>m.cust).map(m=>m.cust))].slice(0,200).map(c=>`<option value="${esc(c)}">`).join('')}</datalist></div>`:''}
-    ${out?'':'<div><label for="fp">Giá nhập 1 cái (RMB ¥)</label><input id="fp" inputmode="decimal" placeholder="0"></div><div><label for="frt">Tỷ giá ngày nhập: 1 ¥ = ? VND</label><input id="frt" class="vnd" inputmode="numeric" placeholder="vd: 3.880" value="'+(lastRate()?fmt(lastRate()):'')+'"></div>'}
+    ${out?'':'<div><label for="fp">Giá nhập 1 cái (RMB ¥)</label><input id="fp" inputmode="decimal" placeholder="0"></div><div><label for="frt">Tỷ giá ngày nhập: 1 ¥ = ? VND</label><input id="frt" class="vnd" inputmode="numeric" placeholder="vd: 3.969" value="'+(lastRate()?fmt(lastRate()):'')+'" data-auto="1"><div id="brt" class="sub"></div></div>'}
     <div${out?'':' class="full"'}><label for="fs">Giá bán cho khách 1 cái (VND)</label><input id="fs" class="vnd" inputmode="numeric" placeholder="${out?'0':'Không bắt buộc'}"></div>
     <div class="full"><label for="fo">Ghi chú</label><input id="fo" placeholder="${out?'Xe, số phiếu…':'Nhà cung cấp, số hoá đơn…'}"></div>
     <div class="full sum" id="sum"></div>
@@ -373,6 +400,7 @@ function drawForm(){
   $('#fc').addEventListener('change',fillKnown);
   {const el=$('#fp');if(el)el.addEventListener('blur',()=>{el.value=numY(el.value)?fmtY(numY(el.value)):''})}
   $('#frm').onsubmit=submit;
+  if($('#frt')){refreshRate();$('#fdt').addEventListener('change',refreshRate);$('#frt').addEventListener('input',e=>{if(e.isTrusted)$('#frt').dataset.auto='0'})}
   live();
 }
 function fillKnown(){
@@ -698,11 +726,12 @@ $('#stC').onclick=()=>{const D=$('#dlg');const ins=S.moves.filter(m=>m.type==='i
   const rows=ps.map(([k,p])=>{const y=p.qty*(p.price||0),r=rateOf[k];ty+=y;if(r)tv+=y*r.rate;else if(y)miss++;
     return `<tr><td class="code">${esc(p.code)}</td><td>${fmt(p.qty)}</td><td>${fmtY(p.price||0)}</td><td>${fmtY(y)}</td><td>${r?fmt(r.rate)+'<br><small>'+dmy(r.ts)+'</small>':'–'}</td><td>${r?fmt(y*r.rate):'–'}</td></tr>`}).join('');
   D.innerHTML=`<div class="dh"><div><h2>Giá trị tồn kho</h2><div style="color:var(--mut);font-size:14px">Tính theo giá nhập (¥) và tỷ giá của lần nhập gần nhất từng mã.</div></div><button class="x" data-a="close" aria-label="Đóng">×</button></div>
-  <div class="db"><div class="have"><span>Tổng: <b>${fmtY(ty)} ¥</b></span><span>≈ <b style="font-size:22px">${fmt(tv)}</b> VND${miss?'<br><small style="color:var(--out)">'+miss+' mã chưa có tỷ giá</small>':''}</span></div>
+  <div class="db"><div class="have" id="vtoday" style="background:var(--inbg)"><span><span class="busy"></span>Đang lấy tỷ giá Vietcombank hôm nay…</span></div><div class="have"><span>Tổng: <b>${fmtY(ty)} ¥</b></span><span>≈ <b style="font-size:22px">${fmt(tv)}</b> VND${miss?'<br><small style="color:var(--out)">'+miss+' mã chưa có tỷ giá</small>':''}</span></div>
   <div style="overflow-x:auto"><table class="tbl"><tr><th>Mã</th><th>SL</th><th>Giá ¥</th><th>Tiền ¥</th><th>Tỷ giá (ngày)</th><th>VND</th></tr>${rows||'<tr><td colspan="6">Kho đang trống.</td></tr>'}</table></div>
   <b>Các lần nhập hàng</b>
   <div style="overflow-x:auto"><table class="tbl"><tr><th>Ngày nhập · mã</th><th>SL</th><th>Giá ¥</th><th>Tỷ giá</th><th>Thành tiền VND</th></tr>${ins.slice(0,150).map(m=>`<tr><td>${esc(dmy(m.ts))}<br><span class="code">${esc(m.code)}</span></td><td>${fmt(m.qty)}</td><td>${fmtY(m.price||0)}</td><td>${m.rate?fmt(m.rate):'–'}</td><td>${m.rate?fmt(m.qty*(m.price||0)*m.rate):'–'}</td></tr>`).join('')||'<tr><td colspan="5">Chưa có lần nhập.</td></tr>'}</table></div></div>`;
   D.onclick=e=>{const a=e.target.closest('[data-a]');if(a&&a.dataset.a==='close')D.close()};
+  bankRate().then(r=>{const el=$('#vtoday');if(!el)return;el.innerHTML=r?`<span>Theo tỷ giá ${esc(r.src)} hôm nay (bán ra <b style="font-size:16px">${fmt(r.sell)}</b>)</span><span>≈ <b style="font-size:22px">${fmt(ty*r.sell)}</b> VND</span>`:'<span>Chưa lấy được tỷ giá hôm nay (không có mạng).</span>'});
   try{D.showModal()}catch(e){D.setAttribute('open','')}};
 $('#list').onclick=e=>{const li=e.target.closest('li[data-k]');if(li)openDetail(li.dataset.k)};
 $('#q').addEventListener('input',drawStock);$('#q2').addEventListener('input',drawLog);
