@@ -1,0 +1,43 @@
+name: Build APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: android-actions/setup-android@v3
+
+      - name: Build APK
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleRelease --no-daemon --stacktrace
+
+      - name: Name file
+        run: cp app/build/outputs/apk/release/app-release-unsigned.apk Kho-phu-tung-unsigned.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Kho-phu-tung-unsigned
+          path: Kho-phu-tung-unsigned.apk
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          V=$(grep -o 'versionName "[^"]*"' app/build.gradle | cut -d'"' -f2)
+          TAG="v${V}-b${{ github.run_number }}"
+          gh release create "$TAG" Kho-phu-tung-unsigned.apk --title "Kho phu tung $V (ban ${{ github.run_number }})" --notes "Ban chua ky (can ky bang kho.jks truoc khi cai)."

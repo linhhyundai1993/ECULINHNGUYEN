@@ -1,0 +1,32 @@
+apply plugin: 'com.android.application'
+
+android {
+    namespace = "com.khophutung.app"
+    compileSdk = 35
+
+    defaultConfig {
+        applicationId "com.khophutung.app"
+        minSdkVersion 24
+        targetSdkVersion 34
+        versionCode 10
+        versionName "2.0"
+    }
+
+
+    buildTypes {
+        release {
+            // APK chưa ký; được ký bằng khoá kho.jks bên ngoài GitHub
+            minifyEnabled false
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    // Google ML Kit đọc chữ trên máy (mô hình tiếng Trung đọc được cả chữ Latin và số)
+    implementation 'com.google.mlkit:text-recognition-chinese:16.0.1'
+}

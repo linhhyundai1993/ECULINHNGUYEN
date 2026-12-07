@@ -1,0 +1,232 @@
+package com.khophutung.app;
+
+import android.Manifest;
+import android.app.Activity;
+import android.content.ClipData;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.graphics.Color;
+import android.util.Base64;
+import android.webkit.JavascriptInterface;
+import com.google.mlkit.vision.common.InputImage;
+import com.google.mlkit.vision.text.TextRecognition;
+import com.google.mlkit.vision.text.TextRecognizer;
+import com.google.mlkit.vision.text.chinese.ChineseTextRecognizerOptions;
+import org.json.JSONObject;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
+import android.provider.MediaStore;
+import android.view.View;
+import android.view.Window;
+import android.webkit.PermissionRequest;
+import android.webkit.ValueCallback;
+import android.webkit.WebChromeClient;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import java.io.ByteArrayInputStream;
+import java.io.File;
+import java.io.IOException;
+import java.io.InputStream;
+import java.util.HashMap;
+import java.util.Map;
+
+/** Màn hình chính: hiển thị giao diện kho (assets/www) trong WebView, hỗ trợ chụp ảnh nhãn. */
+public class MainActivity extends Activity {
+    static final String HOST = "appassets.androidplatform.net";
+    static final int REQ_IMAGE = 7;
+    static final int REQ_CAMERA = 8;
+    private PermissionRequest pendingPerm;
+    private TextRecognizer recognizer;
+
+    /** Cầu nối cho trang web gọi Google ML Kit đọc chữ (nhanh, chạy trên máy, không cần mạng). */
+    public class OcrBridge {
+        @JavascriptInterface
+        public boolean ready() { return true; }
+
+        @JavascriptInterface
+        public void read(final String id, String b64) {
+            Bitmap bmp = null;
+            try {
+                int comma = b64.indexOf(',');
+                if (b64.startsWith("data:") && comma > 0) b64 = b64.substring(comma + 1);
+                byte[] bytes = Base64.decode(b64, Base64.DEFAULT);
+                bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.length);
+            } catch (Exception e) { }
+            if (bmp == null) { send(id, null, "Ảnh lỗi"); return; }
+            final InputImage img = InputImage.fromBitmap(bmp, 0);
+            runOnUiThread(new Runnable() { public void run() {
+                recognizer.process(img)
+                    .addOnSuccessListener(t -> send(id, t.getText(), null))
+                    .addOnFailureListener(e -> send(id, null, String.valueOf(e.getMessage())));
+            }});
+        }
+    }
+
+    private void send(String id, String text, String err) {
+        try {
+            JSONObject o = new JSONObject();
+            if (text != null) o.put("text", text);
+            if (err != null) o.put("error", err);
+            final String js = "window.__ocrDone&&window.__ocrDone(" + JSONObject.quote(id) + "," + o.toString() + ")";
+            runOnUiThread(new Runnable() { public void run() { if (web != null) web.evaluateJavascript(js, null); } });
+        } catch (Exception e) { }
+    }
+    private WebView web;
+    private ValueCallback<Uri[]> pending;
+    private boolean fromCamera;
+
+    @Override
+    protected void onCreate(Bundle state) {
+        super.onCreate(state);
+        Window w = getWindow();
+        w.setStatusBarColor(Color.rgb(0xee, 0xf0, 0xec));
+        w.getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);
+
+        recognizer = TextRecognition.getClient(new ChineseTextRecognizerOptions.Builder().build());
+        web = new WebView(this);
+        setContentView(web);
+        web.addJavascriptInterface(new OcrBridge(), "NativeOcr");
+        WebSettings s = web.getSettings();
+        s.setJavaScriptEnabled(true);
+        s.setDomStorageEnabled(true);
+        s.setDatabaseEnabled(true);
+        s.setAllowFileAccess(false);
+        s.setAllowContentAccess(true);
+        s.setTextZoom(100);
+        s.setMediaPlaybackRequiresUserGesture(false);
+
+        web.setWebViewClient(new WebViewClient() {
+            @Override
+            public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
+                return serve(r.getUrl());
+            }
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
+                Uri u = r.getUrl();
+                if (HOST.equals(u.getHost())) return false;
+                try { startActivity(new Intent(Intent.ACTION_VIEW, u)); } catch (Exception e) { }
+                return true;
+            }
+        });
+
+        web.setWebChromeClient(new WebChromeClient() {
+            /* camera trực tiếp trong app (màn hình quét mã) */
+            @Override
+            public void onPermissionRequest(final PermissionRequest r) {
+                runOnUiThread(new Runnable() { public void run() {
+                    boolean video = false;
+                    for (String res : r.getResources()) if (PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(res)) video = true;
+                    if (!video) { r.deny(); return; }
+                    if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+                        r.grant(new String[]{ PermissionRequest.RESOURCE_VIDEO_CAPTURE });
+                    } else {
+                        if (pendingPerm != null) pendingPerm.deny();
+                        pendingPerm = r;
+                        requestPermissions(new String[]{ Manifest.permission.CAMERA }, REQ_CAMERA);
+                    }
+                }});
+            }
+
+            @Override
+            public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> cb, FileChooserParams p) {
+                if (pending != null) pending.onReceiveValue(null);
+                pending = cb;
+                Intent it;
+                fromCamera = p.isCaptureEnabled();
+                if (fromCamera) {
+                    File f = PhotoProvider.photoFile(MainActivity.this);
+                    f.delete();
+                    Uri out = PhotoProvider.URI;
+                    it = new Intent(MediaStore.ACTION_IMAGE_CAPTURE);
+                    it.putExtra(MediaStore.EXTRA_OUTPUT, out);
+                    it.setClipData(ClipData.newRawUri("photo", out));
+                    it.addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                } else {
+                    it = new Intent(Intent.ACTION_GET_CONTENT);
+                    it.addCategory(Intent.CATEGORY_OPENABLE);
+                    it.setType("image/*");
+                }
+                try {
+                    startActivityForResult(it, REQ_IMAGE);
+                } catch (Exception e) {
+                    pending.onReceiveValue(null);
+                    pending = null;
+                    return false;
+                }
+                return true;
+            }
+        });
+
+        web.loadUrl("https://" + HOST + "/index.html");
+    }
+
+    @Override
+    protected void onActivityResult(int req, int res, Intent data) {
+        if (req != REQ_IMAGE || pending == null) { super.onActivityResult(req, res, data); return; }
+        Uri[] result = null;
+        if (res == RESULT_OK) {
+            if (fromCamera) {
+                if (PhotoProvider.photoFile(this).length() > 0) result = new Uri[]{ PhotoProvider.URI };
+            } else if (data != null && data.getData() != null) {
+                result = new Uri[]{ data.getData() };
+            }
+        }
+        pending.onReceiveValue(result);
+        pending = null;
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int code, String[] perms, int[] results) {
+        if (code == REQ_CAMERA && pendingPerm != null) {
+            if (results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED)
+                pendingPerm.grant(new String[]{ PermissionRequest.RESOURCE_VIDEO_CAPTURE });
+            else pendingPerm.deny();
+            pendingPerm = null;
+        }
+    }
+
+    @Override
+    public void onBackPressed() {
+        if (web != null && web.canGoBack()) web.goBack(); else super.onBackPressed();
+    }
+
+    private WebResourceResponse serve(Uri u) {
+        if (!HOST.equals(u.getHost())) return null;
+        String path = u.getPath();
+        if (path == null || path.equals("/") || path.isEmpty()) path = "/index.html";
+        if (path.contains("..")) return notFound();
+        try {
+            InputStream in = getAssets().open("www" + path);
+            String mime = mime(path);
+            boolean text = mime.startsWith("text/") || mime.contains("javascript") || mime.contains("json");
+            Map<String, String> h = new HashMap<String, String>();
+            h.put("Access-Control-Allow-Origin", "*");
+            h.put("Cache-Control", "no-cache");
+            return new WebResourceResponse(mime, text ? "utf-8" : null, 200, "OK", h, in);
+        } catch (IOException e) {
+            return notFound();
+        }
+    }
+
+    private WebResourceResponse notFound() {
+        return new WebResourceResponse("text/plain", "utf-8", 404, "Not Found",
+                new HashMap<String, String>(), new ByteArrayInputStream(new byte[0]));
+    }
+
+    private static String mime(String p) {
+        if (p.endsWith(".html")) return "text/html";
+        if (p.endsWith(".js")) return "application/javascript";
+        if (p.endsWith(".css")) return "text/css";
+        if (p.endsWith(".json")) return "application/json";
+        if (p.endsWith(".wasm")) return "application/wasm";
+        if (p.endsWith(".png")) return "image/png";
+        if (p.endsWith(".svg")) return "image/svg+xml";
+        return "application/octet-stream";
+    }
+}
