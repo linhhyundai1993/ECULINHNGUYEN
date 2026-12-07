@@ -1,0 +1,26 @@
+name: Web iPhone
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Dua ban web len nhanh gh-pages
+        run: |
+          mkdir site
+          cp -r app/src/main/assets/www/* site/
+          cp -r web/* site/
+          touch site/.nojekyll
+          cd site
+          git init -q -b gh-pages
+          git add -A
+          git -c user.name="kho-bot" -c user.email="kho-bot@users.noreply.github.com" commit -q -m "Ban web ${{ github.sha }}"
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" gh-pages

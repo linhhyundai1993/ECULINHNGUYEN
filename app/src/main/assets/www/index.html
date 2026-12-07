@@ -4,6 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Kho phụ tùng</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Kho phụ tùng">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#eef0ec">
 <style>
 /* VOICE: practical warehouse counter, calm and fast, big touch targets.
    IDEA: the white part label stuck on every box — black code, thin rules, one red mark.
@@ -485,8 +492,11 @@ const pend={};let oseq=0;
 window.__ocrDone=(id,r)=>{const p=pend[id];if(!p)return;delete pend[id];if(r&&r.error)p.rej(new Error(r.error));else p.res((r&&r.text)||'')};
 function nread(c){return new Promise((res,rej)=>{const id='o'+(++oseq);pend[id]={res,rej};
   setTimeout(()=>{if(pend[id]){delete pend[id];rej(new Error('timeout'))}},15000);NOCR.read(id,c.toDataURL('image/jpeg',.9))})}
-function ocrWorker(){if(NOCR)return Promise.resolve({native:true});if(W)return Promise.resolve(W);if(!window.Tesseract)return Promise.reject(new Error('no ocr'));if(Wp)return Wp;const u=p=>new URL(p,location.href).href;
-  Wp=limit(Tesseract.createWorker('eng',1,{workerPath:u('worker.min.js'),corePath:u('tesseract-core-simd-lstm.wasm.js'),langPath:u('lang'),workerBlobURL:false,gzip:false,cacheMethod:'none'}),60000)
+/* bản web (iPhone): bộ đọc chữ Tesseract tải khi cần */
+function loadTess(){return new Promise((res,rej)=>{const sc=document.createElement('script');sc.src='tesseract.min.js';sc.onload=res;sc.onerror=()=>rej(new Error('no ocr'));document.head.appendChild(sc)})}
+function simdOK(){try{return WebAssembly.validate(new Uint8Array([0,97,115,109,1,0,0,0,1,5,1,96,0,1,123,3,2,1,0,10,10,1,8,0,65,0,253,15,253,98,11]))}catch(e){return false}}
+function ocrWorker(){if(NOCR)return Promise.resolve({native:true});if(W)return Promise.resolve(W);if(Wp)return Wp;if(!window.Tesseract){Wp=loadTess().then(()=>{Wp=null;return ocrWorker()}).catch(e=>{Wp=null;throw e});return Wp}const u=p=>new URL(p,location.href).href;
+  Wp=limit(Tesseract.createWorker('eng',1,{workerPath:u('worker.min.js'),corePath:u(simdOK()?'tesseract-core-simd-lstm.wasm.js':'tesseract-core-lstm.wasm.js'),langPath:u('lang'),workerBlobURL:false,gzip:false,cacheMethod:'none'}),60000)
     .then(async w=>{await w.setParameters({tessedit_pageseg_mode:'11',user_defined_dpi:'300'});W=w;return w})
     .catch(e=>{Wp=null;throw e});return Wp}
 let job=0;
@@ -798,7 +808,10 @@ function addSellSheets(X,wb,outs,title){const A={};for(const x of outs){const a=
 function saveXlsx(X,wb,name){const mime='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
   if(window.NativeFile){const r=String(window.NativeFile.save(name,X.write(wb,{bookType:'xlsx',type:'base64'}),mime)||'');
     if(r.startsWith('ERR')){toast('Không lưu được file: '+r.slice(4));return false}toast(r?'Đã lưu vào '+r+'. Chọn app để gửi file.':'Chọn app để gửi file Excel.')}
-  else{X.writeFile(wb,name);toast('Đã tạo file '+name)}return true}
+  else{/* iPhone: mở bảng chia sẻ để lưu vào Tệp hoặc gửi Zalo */
+    try{const f=new File([X.write(wb,{bookType:'xlsx',type:'array'})],name,{type:mime});
+      if(navigator.canShare&&navigator.canShare({files:[f]})){navigator.share({files:[f],title:name}).catch(()=>{});toast('Chọn "Lưu vào Tệp" hoặc app để gửi file');return true}}catch(e){}
+    X.writeFile(wb,name);toast('Đã tạo file '+name)}return true}
 /* ---------- báo cáo tháng: 1 file Excel cho mỗi tháng ---------- */
 async function monthReport(ym){const X=await loadXlsx();const [y,m]=ym.split('-').map(Number);
   const start=new Date(y,m-1,1).getTime(),end=new Date(y,m,1).getTime(),T='T'+pad2(m)+'-'+y;
@@ -946,7 +959,8 @@ loadLocal().then(()=>{const ss=LS.get('kho.auth');
 addEventListener('online',()=>{if(CL.on){flush();if(!CL.live)listen()}});
 setInterval(()=>{if(CL.on){if(CL.out.length)flush();if(!CL.live)listen()}},30000);
 setInterval(()=>{if(CL.on)listen()},45*60000);/* làm mới phiên kết nối trước khi hết hạn */
-setTimeout(()=>{ocrWorker().catch(()=>{})},800);/* chuẩn bị sẵn bộ đọc chữ */
+setTimeout(()=>{ocrWorker().catch(()=>{})},NOCR?800:4000);
+if('serviceWorker' in navigator&&location.protocol==='https:'&&location.hostname!=='appassets.androidplatform.net'){navigator.serviceWorker.register('sw.js').catch(()=>{})}/* chuẩn bị sẵn bộ đọc chữ */
 }
 </script>
 </body>
