@@ -227,7 +227,7 @@ function drawForm(){
     <div><label for="fb">Hãng</label><input id="fb" placeholder="Bosch / Denso / Delphi"></div>
     <div><label for="fq">Số lượng ${out?'xuất':'nhập'}</label><input id="fq" type="number" inputmode="numeric" min="0" step="1" value="${out?1:0}" required></div>
     ${out?'':'<div><label for="fp">Giá nhập 1 cái (RMB ¥)</label><input id="fp" inputmode="decimal" placeholder="0"></div>'}
-    <div${out?'':' class="full"'}><label for="fs">Giá bán cho khách 1 cái (đ)</label><input id="fs" inputmode="numeric" placeholder="${out?'0':'Không bắt buộc'}"></div>
+    <div${out?'':' class="full"'}><label for="fs">Giá bán cho khách 1 cái (VND)</label><input id="fs" class="vnd" inputmode="numeric" placeholder="${out?'0':'Không bắt buộc'}"></div>
     <div class="full"><label for="fo">Ghi chú</label><input id="fo" placeholder="${out?'Khách hàng, xe, số phiếu…':'Nhà cung cấp, số hoá đơn…'}"></div>
     <div class="full sum" id="sum"></div>
     <button class="go full" id="go">${out?'Xác nhận xuất hàng':'Xác nhận nhập hàng'}</button>
@@ -238,7 +238,6 @@ function drawForm(){
   $('#chips').onclick=e=>{const b=e.target.closest('.chip');if(b)pick(S.cands[+b.dataset.i])};
   ['fc','fq','fp','fs'].forEach(id=>{const el=$('#'+id);if(el)el.addEventListener('input',live)});
   $('#fc').addEventListener('change',fillKnown);
-  {const el=$('#fs');el.addEventListener('blur',()=>{el.value=num(el.value)?fmt(num(el.value)):''})}
   {const el=$('#fp');if(el)el.addEventListener('blur',()=>{el.value=numY(el.value)?fmtY(numY(el.value)):''})}
   $('#frm').onsubmit=submit;
   live();
@@ -259,7 +258,7 @@ function live(){
   }
   const fp=$('#fp'),price=fp?numY(fp.value):(p?p.price:0),sell=num($('#fs').value),cost=p?p.price:0;
   $('#sum').innerHTML=out
-    ?(sell?`Thành tiền bán: ${fmt(sell)} đ × ${q} = <b>${fmt(sell*q)} đ</b>`:'Nhập giá bán để tính tiền khách trả')+(cost?`<br>Giá nhập: ${fmtY(cost)} ¥/cái`:'')
+    ?(sell?`Thành tiền bán: ${fmt(sell)} VND × ${q} = <b>${fmt(sell*q)} VND</b>`:'Nhập giá bán để tính tiền khách trả')+(cost?`<br>Giá nhập: ${fmtY(cost)} ¥/cái`:'')
     :`Thành tiền nhập: ${fmtY(price)} ¥ × ${q} = <b>${fmtY(price*q)} ¥</b>`;
   $('#go').disabled=!k||(out&&q<1)||(out&&q>have)||!canWrite;
   if(!out)$('#go').textContent=q>0?'Xác nhận nhập hàng':'Lưu mã hàng (số lượng 0)';
@@ -491,11 +490,11 @@ function match(p,q){if(!q)return true;const k=key(q);return (k&&key(p.code).incl
 function drawStock(){
   const q=$('#q').value.trim(),ps=Object.entries(S.prods).filter(([k,p])=>match(p,q)).sort((a,b)=>a[1].code.localeCompare(b[1].code));
   $('#list').innerHTML=ps.length?ps.map(([k,p])=>`<li data-k="${esc(k)}" class="${p.qty<=0?'zero':''}"><div><div class="c code">${esc(p.code)}</div><div class="n">${esc([p.brand,p.name].filter(Boolean).join(' · ')||'Chưa có tên')}</div></div>
-    <div class="q">${fmt(p.qty)}<small>${p.price?'nhập '+fmtY(p.price)+' ¥':'chưa có giá nhập'}</small><small>${p.sell?'bán '+fmt(p.sell)+' đ':'chưa có giá bán'}</small></div></li>`).join('')
+    <div class="q">${fmt(p.qty)}<small>${p.price?'nhập '+fmtY(p.price)+' ¥':'chưa có giá nhập'}</small><small>${p.sell?'bán '+fmt(p.sell)+' VND':'chưa có giá bán'}</small></div></li>`).join('')
     :`<li class="empty" style="display:block;cursor:default">${q?'Không tìm thấy mã “'+esc(q)+'”':'Kho đang trống. Vào tab Nhập hàng để thêm.'}</li>`;
 }
 function moveRow(m){return `<li style="cursor:default"><div><div class="c code"><span class="tag ${m.type}">${m.type==='in'?'NHẬP':'XUẤT'}</span>${esc(m.code)}</div><div class="n">${esc(tm(m.ts))}${m.note?' · '+esc(m.note):''}</div></div>
-  <div class="q">${m.type==='in'?'+':'−'}${fmt(m.qty)}<small>${m.type==='in'&&m.price?'nhập '+fmtY(m.price)+' ¥ · ':''}${m.type==='out'&&m.sell?'bán '+fmt(m.sell)+' đ · ':''}còn ${fmt(m.after)}</small></div></li>`}
+  <div class="q">${m.type==='in'?'+':'−'}${fmt(m.qty)}<small>${m.type==='in'&&m.price?'nhập '+fmtY(m.price)+' ¥ · ':''}${m.type==='out'&&m.sell?'bán '+fmt(m.sell)+' VND · ':''}còn ${fmt(m.after)}</small></div></li>`}
 function drawLog(){
   const q=$('#q2').value.trim(),k=key(q),ms=S.moves.filter(m=>!k||m.key.includes(k)).slice(0,300);
   $('#logList').innerHTML=ms.length?ms.map(moveRow).join(''):'<li class="empty" style="display:block;cursor:default">Chưa có giao dịch.</li>';
@@ -514,7 +513,7 @@ function openDetail(k){
     <div><label for="dn">Tên hàng</label><input id="dn" value="${esc(p.name)}"></div>
     <div><label for="dbr">Hãng</label><input id="dbr" value="${esc(p.brand)}"></div>
     <div><label for="dp">Giá nhập 1 cái (RMB ¥)</label><input id="dp" inputmode="decimal" value="${p.price?esc(fmtY(p.price)):''}"></div>
-    <div><label for="dsl">Giá bán cho khách 1 cái (đ)</label><input id="dsl" inputmode="numeric" value="${p.sell?esc(fmt(p.sell)):''}"></div>
+    <div><label for="dsl">Giá bán cho khách 1 cái (VND)</label><input id="dsl" class="vnd" inputmode="numeric" value="${p.sell?esc(fmt(p.sell)):''}"></div>
     <div class="acts"><button class="go" data-a="save" style="background:var(--ink);color:var(--bg)">Lưu thông tin</button></div>
     <div class="acts"><button class="ghost" data-a="in">Nhập thêm</button><button class="ghost" data-a="out">Xuất hàng</button><button class="ghost del" data-a="del">Xoá mã</button></div>
     <ul class="rows">${ms.map(moveRow).join('')||'<li class="empty" style="display:block">Chưa có giao dịch.</li>'}</ul>
@@ -537,12 +536,12 @@ $('#xlsB').onclick=async()=>{
   const b=$('#xlsB');b.disabled=true;b.textContent='Đang tạo file…';
   try{const X=await loadXlsx();const wb=X.utils.book_new();
     const ps=Object.values(S.prods).sort((a,b)=>a.code.localeCompare(b.code));
-    const inv=[['Mã hàng','Tên hàng','Hãng','Tồn kho (cái)','Giá nhập 1 cái (¥)','Giá bán 1 cái (đ)','Giá trị tồn (¥)','Cập nhật']]
+    const inv=[['Mã hàng','Tên hàng','Hãng','Tồn kho (cái)','Giá nhập 1 cái (¥)','Giá bán 1 cái (VND)','Giá trị tồn (¥)','Cập nhật']]
       .concat(ps.map(p=>[p.code,p.name||'',p.brand||'',p.qty||0,p.price||0,p.sell||0,Math.round((p.qty||0)*(p.price||0)*100)/100,p.updated?tm(p.updated):'']));
     inv.push([],['Tổng','',ps.length+' mã',ps.reduce((s,p)=>s+(p.qty||0),0),'','',Math.round(ps.reduce((s,p)=>s+(p.qty||0)*(p.price||0),0)*100)/100,'']);
     const w1=X.utils.aoa_to_sheet(inv);w1['!cols']=[{wch:20},{wch:26},{wch:12},{wch:12},{wch:16},{wch:16},{wch:16},{wch:18}];
     X.utils.book_append_sheet(wb,w1,'Tồn kho');
-    const log=[['Thời gian','Loại','Mã hàng','Tên hàng','Số lượng','Giá nhập 1 cái (¥)','Giá bán 1 cái (đ)','Còn lại sau','Ghi chú']]
+    const log=[['Thời gian','Loại','Mã hàng','Tên hàng','Số lượng','Giá nhập 1 cái (¥)','Giá bán 1 cái (VND)','Còn lại sau','Ghi chú']]
       .concat(S.moves.map(m=>[tm(m.ts),m.type==='in'?'Nhập':'Xuất',m.code,m.name||'',m.qty,m.type==='in'?(m.price||0):'',m.type==='out'?(m.sell||0):'',m.after,m.note||'']));
     const w2=X.utils.aoa_to_sheet(log);w2['!cols']=[{wch:18},{wch:6},{wch:20},{wch:24},{wch:9},{wch:16},{wch:16},{wch:11},{wch:28}];
     X.utils.book_append_sheet(wb,w2,'Lịch sử');
@@ -565,6 +564,11 @@ function render(){stats();drawStock();drawLog();if(S.tab==='in'||S.tab==='out'){
 async function copyText(t){try{await navigator.clipboard.writeText(t);return true}catch(e){}
   const a=document.createElement('textarea');a.value=t;a.style.position='fixed';a.style.opacity='0';document.body.appendChild(a);a.select();
   let ok=false;try{ok=document.execCommand('copy')}catch(e){}a.remove();return ok}
+/* giá VND: tự thêm dấu chấm ngay khi gõ (480000 -> 480.000) */
+document.addEventListener('input',e=>{const el=e.target;if(!el.classList||!el.classList.contains('vnd'))return;
+  const before=el.value,pos=el.selectionStart==null?before.length:el.selectionStart,dl=(before.slice(0,pos).match(/\d/g)||[]).length;
+  const d=before.replace(/\D/g,'').replace(/^0+(?=\d)/,'').slice(0,12);el.value=d?Number(d).toLocaleString('vi-VN'):'';
+  let i=0,c=0;while(i<el.value.length&&c<dl){if(/\d/.test(el.value[i]))c++;i++}try{el.setSelectionRange(i,i)}catch(err){}},true);
 let tt;function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('on'),3200)}
 
 $('#bk').onclick=()=>{const D=$('#dlg');
