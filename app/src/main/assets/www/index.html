@@ -455,8 +455,11 @@ function parse(lines,text){
     let t=m[2].replace(/\s/g,'');while(t.length>6&&/[0O]O|O[0O]/.test(t))t=t.replace(/0O|O0|OO/,'0');
     if(t.length<6)continue;t=t.slice(0,6);t=t[0]+t.slice(1).replace(/O/g,'0').replace(/[IL]/g,'1');
     if(/^[A-Z0-9]\d{5}$/.test(t))add('F00'+m[1]+t,60)}
+  // Nguyên dòng mã in trên nhãn gồm các cụm số/chữ cách nhau (vd 0 433 171 1610): lấy đúng như in
+  for(const ln of lines){const t=ln.trim().replace(/\s*-\s*[0-9A-Z]{2,4}$/,'');
+    if(/^[0-9A-Z]{1,4}( [0-9A-Z]{2,4}){2,4}$/.test(t)&&(t.match(/\d/g)||[]).length>=8&&!/[㐀-鿿]/.test(t))add(t,62)}
   // Bosch 1 410 Z00 014 / 0 433 172 299 (nhóm 1-3-3-3, có chữ)
-  for(const m of U.matchAll(/(?:^|[^0-9A-Z])([0-9])\s([0-9A-Z]{3})\s?([0-9A-Z]{3})\s([0-9A-Z]{3})(?![0-9A-Z])/gm))add(m.slice(1,5).join(' '),60);
+  for(const m of U.matchAll(/(?:^|[^0-9A-Z])([0-9]) ([0-9A-Z]{3}) ?([0-9A-Z]{3}) ([0-9A-Z]{3})(?![0-9A-Z])/gm))add(m.slice(1,5).join(' '),60);
   for(const m of U.matchAll(/(?:^|[^0-9])(0\d{9})-?000(?![0-9])/gm))add(m[1],55);
   // Siemens/Continental M 0019 P 140
   for(const m of U.matchAll(/\b([A-Z])\s?(\d{4})\s?([A-Z])\s?(\d{3})\b/g))add(m.slice(1,5).join(' '),58);
