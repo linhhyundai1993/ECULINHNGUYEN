@@ -1,0 +1,16 @@
+name: Diag Firebase
+on:
+  push:
+    branches: [diag]
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check
+        run: |
+          K=AIzaSyCmZ-QLJuU0p-z38ypGUlNs2aTgHci_8ak
+          H='-H Origin:https://appassets.androidplatform.net -H Referer:https://appassets.androidplatform.net/'
+          echo "== signIn (email khong ton tai)"; curl -s $H -X POST "https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=$K" -H 'Content-Type: application/json' -d '{"email":"khong-ton-tai-zz9@example.com","password":"x123456","returnSecureToken":true}'; echo
+          echo "== signUp (email sai dinh dang)"; curl -s $H -X POST "https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=$K" -H 'Content-Type: application/json' -d '{"email":"sai","password":"x123456","returnSecureToken":true}'; echo
+          echo "== CORS preflight"; curl -s -i -X OPTIONS "https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=$K" -H 'Origin: https://appassets.androidplatform.net' -H 'Access-Control-Request-Method: POST' -H 'Access-Control-Request-Headers: content-type' | grep -i -E "^HTTP|access-control" ; echo
+          echo "== DB khong dang nhap"; curl -s "https://may-chu-kho-hang-default-rtdb.asia-southeast1.firebasedatabase.app/kho.json"; echo
