@@ -665,9 +665,12 @@ $('#bk').onclick=()=>{const D=$('#dlg');
 drawForm();render();
 /* màn hình tài khoản */
 modeEl.onclick=()=>{const D=$('#dlg');
+  const pre=LS.get('kho.v1.pre'),preN=pre&&pre.prods?Object.keys(pre.prods).length:0;
   if(CL.on){const n=CL.out.length;
     D.innerHTML=`<div class="dh"><div><h2>Tài khoản đồng bộ</h2><div style="color:var(--mut);font-size:14px">Đăng nhập cùng tài khoản này trên điện thoại khác để dùng chung danh sách hàng và số lượng tồn.</div></div><button class="x" data-a="close" aria-label="Đóng">×</button></div>
     <div class="db"><div><b>${esc(CL.email)}</b><br><span style="color:var(--mut)">${n?(CL.err?'Mất mạng, còn '+n+' thay đổi chờ gửi':'Đang gửi '+n+' thay đổi…'):(CL.live?'Đã đồng bộ':'Đang kết nối…')}</span></div>
+    <div class="have" style="background:var(--inbg)"><span>Trên tài khoản đang có <b style="font-size:22px">${fmt(Object.keys(S.prods).length)}</b> mã hàng, ${fmt(S.moves.length)} lượt nhập/xuất</span></div>
+    ${preN?`<button class="go" data-a="push" style="background:var(--in)">Gộp ${fmt(preN)} mã hàng cũ trên máy này vào tài khoản</button>`:''}
     <button class="ghost del" data-a="out">Đăng xuất khỏi máy này</button></div>`}
   else D.innerHTML=`<div class="dh"><div><h2>Đăng nhập để đồng bộ</h2><div style="color:var(--mut);font-size:14px">Dùng cùng một email và mật khẩu trên mọi điện thoại của cửa hàng. Hàng hoá, số lượng tồn và lịch sử sẽ tự đồng bộ. Dữ liệu đang có trên máy này sẽ được đưa vào tài khoản.</div></div><button class="x" data-a="close" aria-label="Đóng">×</button></div>
     <form class="db" id="lf" autocomplete="on"><div><label for="le">Email</label><input id="le" type="email" autocomplete="username" required placeholder="vd: khohang@gmail.com"></div>
@@ -676,12 +679,13 @@ modeEl.onclick=()=>{const D=$('#dlg');
     <button class="go" data-a="in" style="background:var(--in)">Đăng nhập</button><button type="button" class="ghost" data-a="up">Tạo tài khoản mới</button></form>`;
   const go=async kind=>{const e=$('#le').value.trim(),p=$('#lp').value;$('#lerr').textContent='';if(!e||!p){$('#lerr').textContent='Nhập email và mật khẩu.';return}
     D.querySelectorAll('button').forEach(b=>b.disabled=true);$('#lerr').innerHTML='<span class="busy"></span>Đang kết nối…';
-    try{const j=await authCall(kind,e,p);Object.assign(CL,{on:true,uid:j.localId,email:j.email||e,id:j.idToken,refresh:j.refreshToken,exp:Date.now()+(+j.expiresIn||3600)*1000,
+    try{const j=await authCall(kind,e,p);if(!CL.on){const cur=LS.get('kho.v1');if(cur&&cur.prods&&Object.keys(cur.prods).length)LS.set('kho.v1.pre',cur)}Object.assign(CL,{on:true,uid:j.localId,email:j.email||e,id:j.idToken,refresh:j.refreshToken,exp:Date.now()+(+j.expiresIn||3600)*1000,
         R:LS.get('kho.cache.'+j.localId)||{prods:{},moves:{}},out:LS.get('kho.out.'+j.localId)||[],err:false});saveSess();
       await startCloud(true);D.close();toast(kind==='signUp'?'Đã tạo tài khoản và bật đồng bộ':'Đã đăng nhập, đang đồng bộ');
     }catch(err){if(CL.on&&!CL.R)logout(true);$('#lerr').textContent=err.message||'Lỗi';D.querySelectorAll('button').forEach(b=>b.disabled=false)}};
   D.onclick=e=>{const a=e.target.closest('[data-a]');if(!a)return;const act=a.dataset.a;
     if(act==='close')D.close();
+    if(act==='push'){const ops=toOps(pre,CL.R,'m'+DEV);if(ops.length)putMany(ops);LS.set('kho.v1.pre',null);toast(ops.length?'Đã gộp hàng cũ vào tài khoản, máy kia sẽ thấy ngay':'Hàng cũ đã có sẵn trên tài khoản');D.close()}
     if(act==='in'){e.preventDefault();go('signInWithPassword')}
     if(act==='up'){e.preventDefault();go('signUp')}
     if(act==='out'){if(!a.dataset.sure){a.dataset.sure=1;a.textContent=CL.out.length?'Còn '+CL.out.length+' thay đổi chưa gửi! Bấm lần nữa để vẫn đăng xuất':'Bấm lần nữa để đăng xuất';return}
