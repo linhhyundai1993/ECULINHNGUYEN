@@ -27,7 +27,8 @@ button{cursor:pointer}:focus-visible{outline:3px solid var(--in);outline-offset:
 <style>
 .top{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:18px 0 14px;border-bottom:3px solid var(--ink)}
 h1{font-size:clamp(28px,6vw,40px);line-height:1.05;margin:0;font-weight:800}
-.mode{font-size:13px;color:var(--mut)}
+.mode{font-size:14px;color:var(--ink);background:var(--card);border:1.5px solid var(--rule);border-radius:20px;min-height:40px;padding:0 14px;font-weight:600;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mode.on{border-color:var(--in);color:var(--in)}.mode.warn{border-color:var(--out);color:var(--out)}
 .stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1px;background:var(--rule);border-bottom:1px solid var(--rule)}
 .stats div{background:var(--bg);padding:10px 4px}
 .stats b{display:block;font-size:clamp(20px,5vw,28px);line-height:1.1;font-variant-numeric:tabular-nums;white-space:nowrap}
@@ -40,7 +41,7 @@ h1{font-size:clamp(28px,6vw,40px);line-height:1.05;margin:0;font-weight:800}
 </style>
 <header class="top">
   <h1>Kho phụ tùng</h1>
-  <div class="mode" id="mode">Đang kết nối…</div>
+  <button type="button" class="mode" id="mode">Đang kết nối…</button>
 </header>
 <div class="stats">
   <div><b id="stSku">0</b><span>mã hàng</span></div>
@@ -179,6 +180,80 @@ function saveLocal(){const v=JSON.stringify({prods:S.prods,moves:S.moves.slice(0
 const modeEl=$('#mode');
 modeEl.textContent='Lưu trên máy này';
 
+/* ---------- tài khoản & đồng bộ nhiều điện thoại (Firebase) ---------- */
+const FB=Object.assign({key:'__FIREBASE_API_KEY__',db:'https://may-chu-kho-hang-default-rtdb.asia-southeast1.firebasedatabase.app',
+  auth:'https://identitytoolkit.googleapis.com/v1/accounts:',tok:'https://securetoken.googleapis.com/v1/token'},window.__FBTEST||{});
+const LS={get:k=>{try{return JSON.parse(localStorage.getItem(k)||'null')}catch(e){return null}},set:(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+const DEV=LS.get('kho.dev')||(()=>{const d=Math.random().toString(36).slice(2,10);LS.set('kho.dev',d);return d})();
+const CL={on:false,uid:'',email:'',id:'',refresh:'',exp:0,R:{prods:{},moves:{}},out:[],es:null,live:false,flushing:false,err:false};
+const normR=d=>({prods:(d&&typeof d.prods==='object'&&d.prods)||{},moves:(d&&typeof d.moves==='object'&&d.moves)||{}});
+const base=()=>FB.db+'/kho/'+CL.uid;
+function saveSess(){LS.set('kho.auth',CL.on?{uid:CL.uid,email:CL.email,id:CL.id,refresh:CL.refresh,exp:CL.exp}:null)}
+function saveCache(){if(CL.on){LS.set('kho.cache.'+CL.uid,CL.R);LS.set('kho.out.'+CL.uid,CL.out)}}
+function setPath(o,path,val){if(!path){const n=normR(val);o.prods=n.prods;o.moves=n.moves;return}
+  const ps=path.split('/');let cur=o;for(let i=0;i<ps.length-1;i++){if(!cur[ps[i]]||typeof cur[ps[i]]!=='object')cur[ps[i]]={};cur=cur[ps[i]]}
+  if(val===null||val===undefined)delete cur[ps[ps.length-1]];else cur[ps[ps.length-1]]=val}
+const AUTHMSG={EMAIL_EXISTS:'Email này đã có tài khoản. Hãy bấm Đăng nhập.',EMAIL_NOT_FOUND:'Sai email hoặc mật khẩu.',INVALID_PASSWORD:'Sai email hoặc mật khẩu.',
+  INVALID_LOGIN_CREDENTIALS:'Sai email hoặc mật khẩu.',INVALID_EMAIL:'Email không hợp lệ.',MISSING_PASSWORD:'Chưa nhập mật khẩu.',
+  TOO_MANY_ATTEMPTS_TRY_LATER:'Thử sai quá nhiều lần, đợi vài phút rồi thử lại.',OPERATION_NOT_ALLOWED:'Firebase chưa bật đăng nhập Email/Mật khẩu.',USER_DISABLED:'Tài khoản đã bị khoá.'};
+async function authCall(kind,email,pass){let r;try{r=await fetch(FB.auth+kind+'?key='+FB.key,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email,password:pass,returnSecureToken:true})})}
+  catch(e){throw new Error('Không có mạng, kiểm tra kết nối rồi thử lại.')}
+  const j=await r.json().catch(()=>({}));if(!r.ok){const m=String((j.error&&j.error.message)||'');
+    if(/WEAK_PASSWORD/.test(m))throw new Error('Mật khẩu phải có ít nhất 6 ký tự.');throw new Error(AUTHMSG[m.split(' ')[0]]||('Lỗi: '+m))}return j}
+async function token(){if(CL.id&&Date.now()<CL.exp-120000)return CL.id;
+  const r=await fetch(FB.tok+'?key='+FB.key,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'grant_type=refresh_token&refresh_token='+encodeURIComponent(CL.refresh)});
+  const j=await r.json().catch(()=>({}));
+  if(!r.ok){if(/TOKEN_EXPIRED|USER_DISABLED|USER_NOT_FOUND|INVALID_REFRESH_TOKEN/.test(String(j.error&&j.error.message))){logout(true);toast('Phiên đăng nhập hết hạn, hãy đăng nhập lại')}throw new Error('TOKEN')}
+  CL.id=j.id_token;CL.refresh=j.refresh_token;CL.exp=Date.now()+(+j.expires_in||3600)*1000;saveSess();return CL.id}
+/* tồn kho = tổng nhập − tổng xuất trong lịch sử, nên 2 máy cùng nhập/xuất không ghi đè nhau */
+function derive(){const q={},last={};
+  const mv=Object.entries(CL.R.moves||{}).map(([id,m])=>Object.assign({},m,{id})).filter(m=>m&&m.key).sort((a,b)=>((+a.ts||0)-(+b.ts||0))||(a.id<b.id?-1:1));
+  for(const m of mv){q[m.key]=(q[m.key]||0)+(m.type==='out'?-(+m.qty||0):(+m.qty||0));m.after=q[m.key];last[m.key]=m}
+  const P={};for(const [k,p] of Object.entries(CL.R.prods||{})){if(!p)continue;
+    P[k]={code:String(p.code||k),name:String(p.name||''),brand:String(p.brand||''),price:+p.price||0,sell:+p.sell||0,created:+p.created||0,updated:+p.updated||0,qty:q[k]||0}}
+  for(const k in q)if(!P[k]){const m=last[k];P[k]={code:String(m.code||k),name:String(m.name||''),brand:'',price:0,sell:0,created:+m.ts||0,updated:+m.ts||0,qty:q[k]}}
+  S.prods=P;S.moves=mv.filter(m=>m.type==='in'||m.type==='out').reverse().map(m=>({id:m.id,key:String(m.key),code:String(m.code||''),name:String(m.name||''),type:m.type,
+    qty:+m.qty||0,price:+m.price||0,sell:+m.sell||0,after:m.after,note:String(m.note||''),ts:+m.ts||0}));
+  saveLocal();LS.set('kho.v1.from',CL.uid);render()}
+function putMany(ops){for(const [path,val] of ops){setPath(CL.R,path,val);CL.out.push({path,val})}saveCache();derive();flush()}
+const stripP=p=>({code:p.code,name:p.name||'',brand:p.brand||'',price:+p.price||0,sell:+p.sell||0,created:+p.created||Date.now(),updated:+p.updated||Date.now()});
+const stripM=m=>({key:m.key,code:m.code||'',name:m.name||'',type:m.type,qty:+m.qty||0,price:+m.price||0,sell:+m.sell||0,note:m.note||'',ts:+m.ts||Date.now(),dev:m.dev||DEV});
+/* dữ liệu dạng cũ trên máy -> dạng tài khoản (thêm dòng điều chỉnh nếu số tồn khác tổng lịch sử) */
+function toOps(loc,remote,tag){const ops=[],sum={},lp=(loc&&loc.prods)||{},lm=(loc&&Array.isArray(loc.moves))?loc.moves:[];
+  for(const m of lm){if(!m||!m.key||!m.id||(m.type!=='in'&&m.type!=='out'))continue;sum[m.key]=(sum[m.key]||0)+(m.type==='out'?-m.qty:m.qty);
+    if(!remote.moves[m.id])ops.push(['moves/'+m.id,stripM(m)])}
+  for(const [k,p] of Object.entries(lp)){if(!p||!/^[A-Z0-9]+$/.test(k))continue;
+    if(!remote.prods[k]||(+remote.prods[k].updated||0)<(+p.updated||0))ops.push(['prods/'+k,stripP(p)]);
+    const diff=(+p.qty||0)-(sum[k]||0),id='adj-'+k+'-'+tag;if(diff&&!remote.moves[id])ops.push(['moves/'+id,{key:k,code:p.code||k,name:p.name||'',type:'adj',qty:diff,ts:1,dev:DEV}])}
+  return ops}
+async function flush(){if(CL.flushing||!CL.on)return;CL.flushing=true;let deny=0;
+  try{while(CL.on&&CL.out.length){const op=CL.out[0],t=await token();
+      const r=await fetch(base()+(op.path?'/'+op.path:'')+'.json?auth='+encodeURIComponent(t),{method:'PUT',body:JSON.stringify(op.val===undefined?null:op.val)});
+      if(r.status===401&&++deny<2){CL.exp=0;continue}
+      if(!r.ok)throw new Error('HTTP '+r.status);CL.out.shift();saveCache()}
+    CL.err=false}catch(e){CL.err=true;setTimeout(flush,8000)}finally{CL.flushing=false;setStatus()}}
+async function listen(){if(!CL.on)return;try{if(CL.es)CL.es.close();const t=await token();if(!CL.on)return;
+    const es=new EventSource(base()+'.json?auth='+encodeURIComponent(t));CL.es=es;
+    const on=patch=>e=>{let d;try{d=JSON.parse(e.data)}catch(x){return}if(!d)return;const path=String(d.path||'/').replace(/^\/+|\/+$/g,'');
+      if(patch){for(const k in (d.data||{}))setPath(CL.R,(path?path+'/':'')+k,d.data[k])}else setPath(CL.R,path,d.data);
+      for(const op of CL.out)setPath(CL.R,op.path,op.val);CL.live=true;saveCache();derive();setStatus()};
+    es.addEventListener('put',on(false));es.addEventListener('patch',on(true));
+    es.addEventListener('auth_revoked',()=>{es.close();CL.exp=0;setTimeout(listen,300)});
+    es.addEventListener('cancel',()=>{es.close();CL.live=false;CL.err=true;setStatus()});
+    es.onerror=()=>{CL.live=false;setStatus()};es.onopen=()=>{CL.live=true;setStatus()};
+  }catch(e){CL.live=false;setStatus();setTimeout(listen,10000)}}
+async function startCloud(first){
+  if(first){const t=await token();const r=await fetch(base()+'.json?auth='+encodeURIComponent(t));
+    if(!r.ok)throw new Error(r.status===401?'Cơ sở dữ liệu từ chối truy cập (kiểm tra Quy tắc trong Firebase).':'Không tải được dữ liệu ('+r.status+')');
+    const remote=normR(await r.json());const mk='kho.merged.'+CL.uid,from=LS.get('kho.v1.from');
+    if(!LS.get(mk)&&(!from||from===CL.uid)){CL.out=CL.out.concat(toOps(LS.get('kho.v1'),remote,DEV).map(([path,val])=>({path,val})))}
+    LS.set(mk,1);CL.R=remote;for(const op of CL.out)setPath(CL.R,op.path,op.val)}
+  saveCache();derive();flush();listen()}
+function setStatus(){if(!modeEl)return;modeEl.classList.toggle('on',CL.on&&!CL.err);modeEl.classList.toggle('warn',CL.on&&CL.err);
+  if(!CL.on){modeEl.textContent='Chưa đăng nhập · Đồng bộ';return}
+  const n=CL.out.length;modeEl.textContent=CL.email.split('@')[0]+' · '+(n?(CL.err?'Mất mạng, chờ gửi '+n:'Đang gửi '+n+'…'):(CL.live?'Đã đồng bộ':'Đang kết nối…'))}
+function logout(silent){if(CL.es)CL.es.close();CL.es=null;CL.on=false;CL.id='';CL.refresh='';CL.live=false;saveSess();setStatus();if(!silent)render()}
+
 async function commit(type,p){
   const k=key(p.code);if(!k)throw new Error('Chưa có mã hàng');
   const cur=S.prods[k],have=cur?cur.qty:0;
@@ -189,20 +264,21 @@ async function commit(type,p){
   const prod={code:(cur&&cur.code)||p.code.trim(),name:p.name||(cur&&cur.name)||'',brand:p.brand||(cur&&cur.brand)||'',qty:after,
     price:type==='in'&&p.price>0?p.price:((cur&&cur.price)||0),sell:p.sell>0?p.sell:((cur&&cur.sell)||0),created:(cur&&cur.created)||now,updated:now};
   if(type==='in'&&p.qty===0){/* chỉ lưu mã hàng, chưa nhập số lượng */
-    if(db)await db.collection('products').doc(k).set(prod);else{S.prods[k]=prod;saveLocal();render()}
+    if(CL.on)putMany([['prods/'+k,stripP(prod)]]);else{S.prods[k]=prod;saveLocal();render()}
     return {code:prod.code,qty:0,after,type}}
   const mv={id:now.toString(36)+Math.random().toString(36).slice(2,6),key:k,code:prod.code,name:prod.name,type,qty:p.qty,
     price:type==='in'?p.price:prod.price,sell:type==='out'?(p.sell||prod.sell||0):0,after,note:p.note||'',ts:now};
-  if(db){await db.collection('products').doc(k).set(prod);await db.collection('moves').doc(mv.id).set(mv)}
+  if(CL.on)putMany([['prods/'+k,stripP(prod)],['moves/'+mv.id,stripM(mv)]]);
   else{S.prods[k]=prod;S.moves.unshift(mv);saveLocal();render()}
   return mv;
 }
 async function saveProd(k,patch){
   const p=Object.assign({},S.prods[k],patch,{updated:Date.now()});
-  if(db)await db.collection('products').doc(k).set(p);else{S.prods[k]=p;saveLocal();render()}
+  if(CL.on)putMany([['prods/'+k,stripP(p)]]);else{S.prods[k]=p;saveLocal();render()}
 }
 async function delProd(k){
-  if(db)await db.collection('products').doc(k).delete();else{delete S.prods[k];saveLocal();render()}
+  if(CL.on)putMany([['prods/'+k,null]].concat(Object.entries(CL.R.moves).filter(([id,m])=>m&&m.key===k).map(([id])=>['moves/'+id,null])));
+  else{delete S.prods[k];saveLocal();render()}
 }
 
 /* ---------- form nhập / xuất ---------- */
@@ -582,13 +658,45 @@ $('#bk').onclick=()=>{const D=$('#dlg');
     if(a.dataset.a==='restore'){let d;try{d=JSON.parse($('#rt').value)}catch(err){toast('Dữ liệu dán vào không đúng');return}
       if(!d||typeof d.prods!=='object'){toast('Dữ liệu dán vào không đúng');return}
       if(!a.dataset.sure){a.dataset.sure=1;a.textContent='Bấm lần nữa để ghi đè';return}
-      S.prods=d.prods;S.moves=Array.isArray(d.moves)?d.moves:[];saveLocal();render();toast('Đã khôi phục '+Object.keys(S.prods).length+' mã hàng');D.close()}};
+      if(CL.on){const ops=toOps(d,{prods:{},moves:{}},'r'+Date.now().toString(36));putMany([['',{prods:{},moves:{}}]].concat(ops))}else{S.prods=d.prods;S.moves=Array.isArray(d.moves)?d.moves:[];saveLocal();render()}toast('Đã khôi phục '+Object.keys(S.prods).length+' mã hàng');D.close()}};
   try{D.showModal()}catch(e){D.setAttribute('open','')}
 };
 
 drawForm();render();
-modeEl.textContent='Lưu trên điện thoại này';
-loadLocal().then(()=>{render()});
+/* màn hình tài khoản */
+modeEl.onclick=()=>{const D=$('#dlg');
+  if(CL.on){const n=CL.out.length;
+    D.innerHTML=`<div class="dh"><div><h2>Tài khoản đồng bộ</h2><div style="color:var(--mut);font-size:14px">Đăng nhập cùng tài khoản này trên điện thoại khác để dùng chung danh sách hàng và số lượng tồn.</div></div><button class="x" data-a="close" aria-label="Đóng">×</button></div>
+    <div class="db"><div><b>${esc(CL.email)}</b><br><span style="color:var(--mut)">${n?(CL.err?'Mất mạng, còn '+n+' thay đổi chờ gửi':'Đang gửi '+n+' thay đổi…'):(CL.live?'Đã đồng bộ':'Đang kết nối…')}</span></div>
+    <button class="ghost del" data-a="out">Đăng xuất khỏi máy này</button></div>`}
+  else D.innerHTML=`<div class="dh"><div><h2>Đăng nhập để đồng bộ</h2><div style="color:var(--mut);font-size:14px">Dùng cùng một email và mật khẩu trên mọi điện thoại của cửa hàng. Hàng hoá, số lượng tồn và lịch sử sẽ tự đồng bộ. Dữ liệu đang có trên máy này sẽ được đưa vào tài khoản.</div></div><button class="x" data-a="close" aria-label="Đóng">×</button></div>
+    <form class="db" id="lf" autocomplete="on"><div><label for="le">Email</label><input id="le" type="email" autocomplete="username" required placeholder="vd: khohang@gmail.com"></div>
+    <div><label for="lp">Mật khẩu (ít nhất 6 ký tự)</label><input id="lp" type="password" autocomplete="current-password" required minlength="6"></div>
+    <div id="lerr" style="color:var(--out);font-weight:600"></div>
+    <button class="go" data-a="in" style="background:var(--in)">Đăng nhập</button><button type="button" class="ghost" data-a="up">Tạo tài khoản mới</button></form>`;
+  const go=async kind=>{const e=$('#le').value.trim(),p=$('#lp').value;$('#lerr').textContent='';if(!e||!p){$('#lerr').textContent='Nhập email và mật khẩu.';return}
+    D.querySelectorAll('button').forEach(b=>b.disabled=true);$('#lerr').innerHTML='<span class="busy"></span>Đang kết nối…';
+    try{const j=await authCall(kind,e,p);Object.assign(CL,{on:true,uid:j.localId,email:j.email||e,id:j.idToken,refresh:j.refreshToken,exp:Date.now()+(+j.expiresIn||3600)*1000,
+        R:LS.get('kho.cache.'+j.localId)||{prods:{},moves:{}},out:LS.get('kho.out.'+j.localId)||[],err:false});saveSess();
+      await startCloud(true);D.close();toast(kind==='signUp'?'Đã tạo tài khoản và bật đồng bộ':'Đã đăng nhập, đang đồng bộ');
+    }catch(err){if(CL.on&&!CL.R)logout(true);$('#lerr').textContent=err.message||'Lỗi';D.querySelectorAll('button').forEach(b=>b.disabled=false)}};
+  D.onclick=e=>{const a=e.target.closest('[data-a]');if(!a)return;const act=a.dataset.a;
+    if(act==='close')D.close();
+    if(act==='in'){e.preventDefault();go('signInWithPassword')}
+    if(act==='up'){e.preventDefault();go('signUp')}
+    if(act==='out'){if(!a.dataset.sure){a.dataset.sure=1;a.textContent=CL.out.length?'Còn '+CL.out.length+' thay đổi chưa gửi! Bấm lần nữa để vẫn đăng xuất':'Bấm lần nữa để đăng xuất';return}
+      logout();toast('Đã đăng xuất. Dữ liệu vẫn còn trên máy này.');D.close()}};
+  const f=$('#lf');if(f)f.onsubmit=e=>{e.preventDefault();go('signInWithPassword')};
+  try{D.showModal()}catch(e){D.setAttribute('open','')}
+};
+loadLocal().then(()=>{const ss=LS.get('kho.auth');
+  if(ss&&ss.uid&&ss.refresh){Object.assign(CL,{on:true,uid:ss.uid,email:ss.email||'',id:ss.id||'',refresh:ss.refresh,exp:+ss.exp||0,
+      R:LS.get('kho.cache.'+ss.uid),out:LS.get('kho.out.'+ss.uid)||[]});
+    if(CL.R){CL.R=normR(CL.R);startCloud(false)}else{CL.R={prods:{},moves:{}};startCloud(true).catch(()=>{CL.err=true;setStatus();setTimeout(()=>startCloud(true).catch(()=>{}),15000)})}}
+  setStatus();render()});
+addEventListener('online',()=>{if(CL.on){flush();if(!CL.live)listen()}});
+setInterval(()=>{if(CL.on){if(CL.out.length)flush();if(!CL.live)listen()}},30000);
+setInterval(()=>{if(CL.on)listen()},45*60000);/* làm mới phiên kết nối trước khi hết hạn */
 setTimeout(()=>{ocrWorker().catch(()=>{})},800);/* chuẩn bị sẵn bộ đọc chữ */
 }
 </script>
