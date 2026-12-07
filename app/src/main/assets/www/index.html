@@ -382,7 +382,7 @@ async function openScan(){
     const tr=SC.stream.getVideoTracks()[0],caps=tr.getCapabilities?tr.getCapabilities():{};
     $('#sTorch').hidden=!caps.torch;
     try{if(caps.focusMode&&caps.focusMode.includes('continuous'))await tr.applyConstraints({advanced:[{focusMode:'continuous'}]})}catch(e){}
-    sres(W||NOCR?'Đang tìm mã…':'Đang chuẩn bị bộ đọc chữ…');await ocrWorker();if(NOCR)scanLoop();else sres('Đưa dòng MÃ SỐ vào khung rồi bấm “Chụp &amp; đọc mã”');
+    sres(W||NOCR?'Đang tìm mã…':'Đang chuẩn bị bộ đọc chữ…');await ocrWorker();sres('Đưa dòng MÃ SỐ vào khung rồi bấm “Chụp &amp; đọc mã”');/* chụp thủ công, không tự quét */
   }catch(e){closeScan();toast('Không mở được camera. Hãy cho phép quyền Camera cho app, hoặc chọn ảnh có sẵn.')}
 }
 function closeScan(){SC.on=false;if(SC.stream)SC.stream.getTracks().forEach(t=>t.stop());SC.stream=null;const v=$('#vid');if(v)v.srcObject=null;$('#scan').hidden=true}
