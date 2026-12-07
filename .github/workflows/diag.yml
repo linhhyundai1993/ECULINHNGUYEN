@@ -6,11 +6,15 @@ jobs:
   diag:
     runs-on: ubuntu-latest
     steps:
-      - name: Check
+      - name: Check rules
         run: |
           K=AIzaSyCmZ-QLJuU0p-z38ypGUlNs2aTgHci_8ak
-          H='-H Origin:https://appassets.androidplatform.net -H Referer:https://appassets.androidplatform.net/'
-          echo "== signIn (email khong ton tai)"; curl -s $H -X POST "https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=$K" -H 'Content-Type: application/json' -d '{"email":"khong-ton-tai-zz9@example.com","password":"x123456","returnSecureToken":true}'; echo
-          echo "== signUp (email sai dinh dang)"; curl -s $H -X POST "https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=$K" -H 'Content-Type: application/json' -d '{"email":"sai","password":"x123456","returnSecureToken":true}'; echo
-          echo "== CORS preflight"; curl -s -i -X OPTIONS "https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=$K" -H 'Origin: https://appassets.androidplatform.net' -H 'Access-Control-Request-Method: POST' -H 'Access-Control-Request-Headers: content-type' | grep -i -E "^HTTP|access-control" ; echo
-          echo "== DB khong dang nhap"; curl -s "https://may-chu-kho-hang-default-rtdb.asia-southeast1.firebasedatabase.app/kho.json"; echo
+          DB=https://may-chu-kho-hang-default-rtdb.asia-southeast1.firebasedatabase.app
+          R=$(curl -s -X POST "https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=$K" -H 'Content-Type: application/json' -d '{"email":"claude-kiem-tra-xoa-ngay@example.com","password":"kiemtra123456","returnSecureToken":true}')
+          echo "== signUp: $(echo "$R" | python3 -c 'import sys,json;d=json.load(sys.stdin);print(d.get("error",{}).get("message") or ("OK uid="+d["localId"]))')"
+          T=$(echo "$R" | python3 -c 'import sys,json;print(json.load(sys.stdin).get("idToken",""))')
+          U=$(echo "$R" | python3 -c 'import sys,json;print(json.load(sys.stdin).get("localId",""))')
+          echo "== GET own data:"; curl -s "$DB/kho/$U.json?auth=$T"; echo
+          echo "== PUT own data:"; curl -s -X PUT "$DB/kho/$U/test.json?auth=$T" -d '"ok"'; echo
+          curl -s -X DELETE "$DB/kho/$U.json?auth=$T" >/dev/null
+          echo "== delete test user:"; curl -s -X POST "https://identitytoolkit.googleapis.com/v1/accounts:delete?key=$K" -H 'Content-Type: application/json' -d "{\"idToken\":\"$T\"}"; echo
