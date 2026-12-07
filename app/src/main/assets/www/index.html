@@ -187,9 +187,9 @@ const LS={get:k=>{try{return JSON.parse(localStorage.getItem(k)||'null')}catch(e
 const DEV=LS.get('kho.dev')||(()=>{const d=Math.random().toString(36).slice(2,10);LS.set('kho.dev',d);return d})();
 const CL={on:false,uid:'',email:'',id:'',refresh:'',exp:0,R:{prods:{},moves:{}},out:[],es:null,live:false,flushing:false,err:false};
 const normR=d=>({prods:(d&&typeof d.prods==='object'&&d.prods)||{},moves:(d&&typeof d.moves==='object'&&d.moves)||{}});
-const base=()=>FB.db+'/kho/'+CL.uid;
-function saveSess(){LS.set('kho.auth',CL.on?{uid:CL.uid,email:CL.email,id:CL.id,refresh:CL.refresh,exp:CL.exp}:null)}
-function saveCache(){if(CL.on){LS.set('kho.cache.'+CL.uid,CL.R);LS.set('kho.out.'+CL.uid,CL.out)}}
+const base=()=>FB.db+'/kho/'+(CL.shop||CL.uid);
+function saveSess(){LS.set('kho.auth',CL.on?{uid:CL.uid,shop:CL.shop||CL.uid,email:CL.email,id:CL.id,refresh:CL.refresh,exp:CL.exp}:null)}
+function saveCache(){if(CL.on){const k=CL.shop||CL.uid;LS.set('kho.cache.'+k,CL.R);LS.set('kho.out.'+k,CL.out)}}
 function setPath(o,path,val){if(!path){const n=normR(val);o.prods=n.prods;o.moves=n.moves;return}
   const ps=path.split('/');let cur=o;for(let i=0;i<ps.length-1;i++){if(!cur[ps[i]]||typeof cur[ps[i]]!=='object')cur[ps[i]]={};cur=cur[ps[i]]}
   if(val===null||val===undefined)delete cur[ps[ps.length-1]];else cur[ps[ps.length-1]]=val}
@@ -214,7 +214,7 @@ function derive(){const q={},last={};
   for(const k in q)if(!P[k]){const m=last[k];P[k]={code:String(m.code||k),name:String(m.name||''),brand:'',price:0,sell:0,created:+m.ts||0,updated:+m.ts||0,qty:q[k]}}
   S.prods=P;S.moves=mv.filter(m=>m.type==='in'||m.type==='out').reverse().map(m=>({id:m.id,key:String(m.key),code:String(m.code||''),name:String(m.name||''),type:m.type,
     qty:+m.qty||0,price:+m.price||0,sell:+m.sell||0,after:m.after,note:String(m.note||''),ts:+m.ts||0}));
-  saveLocal();LS.set('kho.v1.from',CL.uid);render()}
+  saveLocal();LS.set('kho.v1.from',CL.shop||CL.uid);render()}
 function putMany(ops){for(const [path,val] of ops){setPath(CL.R,path,val);CL.out.push({path,val})}saveCache();derive();flush()}
 const stripP=p=>({code:p.code,name:p.name||'',brand:p.brand||'',price:+p.price||0,sell:+p.sell||0,created:+p.created||Date.now(),updated:+p.updated||Date.now()});
 const stripM=m=>({key:m.key,code:m.code||'',name:m.name||'',type:m.type,qty:+m.qty||0,price:+m.price||0,sell:+m.sell||0,note:m.note||'',ts:+m.ts||Date.now(),dev:m.dev||DEV});
@@ -242,17 +242,37 @@ async function listen(){if(!CL.on)return;try{if(CL.es)CL.es.close();const t=awai
     es.addEventListener('cancel',()=>{es.close();CL.live=false;CL.err=true;setStatus()});
     es.onerror=()=>{CL.live=false;setStatus()};es.onopen=()=>{CL.live=true;setStatus()};
   }catch(e){CL.live=false;setStatus();setTimeout(listen,10000)}}
+/* kho chung: tài khoản này đang dùng kho của ai (mặc định: kho của chính mình) */
+async function myShop(){const t=await token();try{const r=await fetch(FB.db+'/users/'+CL.uid+'/shop.json?auth='+encodeURIComponent(t));
+    if(r.ok){const v=await r.json();if(typeof v==='string'&&/^[A-Za-z0-9]{20,40}$/.test(v))return v}}catch(e){}return CL.uid}
+async function apiPut(path,val){const t=await token();const r=await fetch(FB.db+'/'+path+'.json?auth='+encodeURIComponent(t),{method:'PUT',body:JSON.stringify(val)});return r}
 async function startCloud(first){
-  if(first){const t=await token();const r=await fetch(base()+'.json?auth='+encodeURIComponent(t));
+  if(first){const sh=await myShop();if(sh!==CL.shop){CL.shop=sh;CL.out=LS.get('kho.out.'+sh)||[]}saveSess();const t=await token();const r=await fetch(base()+'.json?auth='+encodeURIComponent(t));
     if(!r.ok)throw new Error(r.status===401?'Cơ sở dữ liệu từ chối truy cập (kiểm tra Quy tắc trong Firebase).':'Không tải được dữ liệu ('+r.status+')');
-    const remote=normR(await r.json());const mk='kho.merged.'+CL.uid,from=LS.get('kho.v1.from');
-    if(!LS.get(mk)&&(!from||from===CL.uid)){CL.out=CL.out.concat(toOps(LS.get('kho.v1'),remote,DEV).map(([path,val])=>({path,val})))}
+    const remote=normR(await r.json());const mk='kho.merged.'+CL.shop,from=LS.get('kho.v1.from');
+    if(!LS.get(mk)&&(!from||from===CL.shop||from===CL.uid)){CL.out=CL.out.concat(toOps(LS.get('kho.v1'),remote,DEV).map(([path,val])=>({path,val})))}
     LS.set(mk,1);CL.R=remote;for(const op of CL.out)setPath(CL.R,op.path,op.val)}
-  saveCache();derive();flush();listen()}
+  saveCache();derive();flush();listen();
+  if(!first)myShop().then(sh=>{if(CL.on&&sh!==CL.shop){if(CL.es)CL.es.close();startCloud(true).catch(()=>{})}}).catch(()=>{})}
+async function joinShop(code){code=String(code||'').trim();
+  if(!/^[A-Za-z0-9]{20,40}$/.test(code))throw new Error('Mã kho không đúng, hãy dán đủ cả dãy mã.');
+  if(code===CL.uid)throw new Error('Đây là mã kho của chính bạn.');
+  if(CL.out.length){await flush();if(CL.out.length)throw new Error('Còn thay đổi chưa gửi lên, hãy đợi có mạng rồi thử lại.')}
+  let r=await apiPut('kho/'+code+'/members/'+CL.uid,true);
+  if(!r.ok)throw new Error(r.status===401?'Không vào được kho này: mã sai, hoặc chưa dán Quy tắc mới trong Firebase.':'Lỗi '+r.status);
+  const t=await token();r=await fetch(FB.db+'/kho/'+code+'.json?auth='+encodeURIComponent(t));if(!r.ok)throw new Error('Không đọc được kho chung ('+r.status+').');
+  const remote=normR(await r.json()),mine={prods:S.prods,moves:S.moves};
+  r=await apiPut('users/'+CL.uid+'/shop',code);if(!r.ok)throw new Error('Không lưu được ('+r.status+').');
+  if(CL.es)CL.es.close();CL.shop=code;saveSess();CL.R=remote;CL.out=[];LS.set('kho.merged.'+code,1);
+  const ops=toOps(mine,remote,'j'+CL.uid.slice(0,8));if(ops.length)putMany(ops);else{saveCache();derive()}listen();return ops.length}
+async function leaveShop(){const old=CL.shop;
+  let r=await apiPut('users/'+CL.uid+'/shop',null);if(!r.ok)throw new Error('Không rời được ('+r.status+').');
+  try{await apiPut('kho/'+old+'/members/'+CL.uid,null)}catch(e){}
+  if(CL.es)CL.es.close();CL.shop=CL.uid;CL.out=LS.get('kho.out.'+CL.uid)||[];saveSess();await startCloud(true)}
 function setStatus(){if(!modeEl)return;modeEl.classList.toggle('on',CL.on&&!CL.err);modeEl.classList.toggle('warn',CL.on&&CL.err);
   if(!CL.on){modeEl.textContent='Chưa đăng nhập · Đồng bộ';return}
   const n=CL.out.length;modeEl.textContent=CL.email.split('@')[0]+' · '+(n?(CL.err?'Mất mạng, chờ gửi '+n:'Đang gửi '+n+'…'):(CL.live?'Đã đồng bộ':'Đang kết nối…'))}
-function logout(silent){if(CL.es)CL.es.close();CL.es=null;CL.on=false;CL.id='';CL.refresh='';CL.live=false;saveSess();setStatus();if(!silent)render()}
+function logout(silent){if(CL.es)CL.es.close();CL.es=null;CL.on=false;CL.shop='';CL.id='';CL.refresh='';CL.live=false;saveSess();setStatus();if(!silent)render()}
 
 async function commit(type,p){
   const k=key(p.code);if(!k)throw new Error('Chưa có mã hàng');
@@ -671,6 +691,14 @@ modeEl.onclick=()=>{const D=$('#dlg');
     <div class="db"><div><b>${esc(CL.email)}</b><br><span style="color:var(--mut)">${n?(CL.err?'Mất mạng, còn '+n+' thay đổi chờ gửi':'Đang gửi '+n+' thay đổi…'):(CL.live?'Đã đồng bộ':'Đang kết nối…')}</span></div>
     <div class="have" style="background:var(--inbg)"><span>Trên tài khoản đang có <b style="font-size:22px">${fmt(Object.keys(S.prods).length)}</b> mã hàng, ${fmt(S.moves.length)} lượt nhập/xuất</span></div>
     ${preN?`<button class="go" data-a="push" style="background:var(--in)">Gộp ${fmt(preN)} mã hàng cũ trên máy này vào tài khoản</button>`:''}
+    ${(CL.shop||CL.uid)===CL.uid?`<div style="border-top:1px solid var(--rule);padding-top:12px"><b>Kho chung cho tài khoản khác</b><br><span style="color:var(--mut);font-size:14px">Gửi mã kho này cho người dùng tài khoản khác. Họ bấm “Tham gia kho khác” và dán mã là thấy cùng hàng và số lượng với bạn. Chỉ gửi cho người tin cậy.</span>
+      <div class="code" style="margin:8px 0;padding:10px;border:1.5px dashed var(--rule);border-radius:10px;font-size:15px;overflow-wrap:anywhere;user-select:all">${esc(CL.uid)}</div>
+      <button class="ghost" data-a="copy" style="width:100%">Sao chép mã kho</button></div>
+      <div style="border-top:1px solid var(--rule);padding-top:12px"><b>Tham gia kho khác</b><br><span style="color:var(--mut);font-size:14px">Dán mã kho người khác gửi. Hàng đang có trong tài khoản của bạn sẽ được gộp vào kho chung.</span>
+      <input id="jc" class="code" placeholder="Dán mã kho vào đây" style="margin:8px 0" autocomplete="off"><div id="jerr" style="color:var(--out);font-weight:600"></div>
+      <button class="go" data-a="join" style="background:var(--in);width:100%">Tham gia kho chung</button></div>`
+    :`<div style="border-top:1px solid var(--rule);padding-top:12px"><b>Đang dùng kho chung</b><br><span style="color:var(--mut);font-size:14px">Tài khoản này đang dùng chung kho với tài khoản khác (mã kho ${esc(String(CL.shop).slice(0,8))}…).</span><div id="jerr" style="color:var(--out);font-weight:600"></div>
+      <button class="ghost" data-a="leave" style="width:100%;margin-top:8px">Rời kho chung (về kho riêng)</button></div>`}
     <button class="ghost del" data-a="out">Đăng xuất khỏi máy này</button></div>`}
   else D.innerHTML=`<div class="dh"><div><h2>Đăng nhập để đồng bộ</h2><div style="color:var(--mut);font-size:14px">Dùng cùng một email và mật khẩu trên mọi điện thoại của cửa hàng. Hàng hoá, số lượng tồn và lịch sử sẽ tự đồng bộ. Dữ liệu đang có trên máy này sẽ được đưa vào tài khoản.</div></div><button class="x" data-a="close" aria-label="Đóng">×</button></div>
     <form class="db" id="lf" autocomplete="on"><div><label for="le">Email</label><input id="le" type="email" autocomplete="username" required placeholder="vd: khohang@gmail.com"></div>
@@ -679,13 +707,19 @@ modeEl.onclick=()=>{const D=$('#dlg');
     <button class="go" data-a="in" style="background:var(--in)">Đăng nhập</button><button type="button" class="ghost" data-a="up">Tạo tài khoản mới</button></form>`;
   const go=async kind=>{const e=$('#le').value.trim(),p=$('#lp').value;$('#lerr').textContent='';if(!e||!p){$('#lerr').textContent='Nhập email và mật khẩu.';return}
     D.querySelectorAll('button').forEach(b=>b.disabled=true);$('#lerr').innerHTML='<span class="busy"></span>Đang kết nối…';
-    try{const j=await authCall(kind,e,p);if(!CL.on){const cur=LS.get('kho.v1');if(cur&&cur.prods&&Object.keys(cur.prods).length)LS.set('kho.v1.pre',cur)}Object.assign(CL,{on:true,uid:j.localId,email:j.email||e,id:j.idToken,refresh:j.refreshToken,exp:Date.now()+(+j.expiresIn||3600)*1000,
+    try{const j=await authCall(kind,e,p);if(!CL.on){const cur=LS.get('kho.v1');if(cur&&cur.prods&&Object.keys(cur.prods).length)LS.set('kho.v1.pre',cur)}Object.assign(CL,{on:true,uid:j.localId,shop:'',email:j.email||e,id:j.idToken,refresh:j.refreshToken,exp:Date.now()+(+j.expiresIn||3600)*1000,
         R:LS.get('kho.cache.'+j.localId)||{prods:{},moves:{}},out:LS.get('kho.out.'+j.localId)||[],err:false});saveSess();
       await startCloud(true);D.close();toast(kind==='signUp'?'Đã tạo tài khoản và bật đồng bộ':'Đã đăng nhập, đang đồng bộ');
     }catch(err){if(CL.on&&!CL.R)logout(true);$('#lerr').textContent=err.message||'Lỗi';D.querySelectorAll('button').forEach(b=>b.disabled=false)}};
   D.onclick=e=>{const a=e.target.closest('[data-a]');if(!a)return;const act=a.dataset.a;
     if(act==='close')D.close();
     if(act==='push'){const ops=toOps(pre,CL.R,'m'+DEV);if(ops.length)putMany(ops);LS.set('kho.v1.pre',null);toast(ops.length?'Đã gộp hàng cũ vào tài khoản, máy kia sẽ thấy ngay':'Hàng cũ đã có sẵn trên tài khoản');D.close()}
+    if(act==='copy'){copyText(CL.uid).then(ok=>toast(ok?'Đã sao chép mã kho, gửi qua Zalo cho người kia':'Không sao chép được, hãy giữ tay vào mã để chọn'))}
+    if(act==='join'){a.disabled=true;$('#jerr').innerHTML='<span class="busy"></span>Đang vào kho chung…';
+      joinShop($('#jc').value).then(n=>{toast('Đã vào kho chung'+(n?', đã gộp hàng của bạn vào':''));D.close()})
+        .catch(err=>{$('#jerr').textContent=err.message||'Lỗi';a.disabled=false})}
+    if(act==='leave'){if(!a.dataset.sure){a.dataset.sure=1;a.textContent='Bấm lần nữa để rời kho chung';return}
+      a.disabled=true;leaveShop().then(()=>{toast('Đã về kho riêng của bạn');D.close()}).catch(err=>{$('#jerr').textContent=err.message||'Lỗi';a.disabled=false})}
     if(act==='in'){e.preventDefault();go('signInWithPassword')}
     if(act==='up'){e.preventDefault();go('signUp')}
     if(act==='out'){if(!a.dataset.sure){a.dataset.sure=1;a.textContent=CL.out.length?'Còn '+CL.out.length+' thay đổi chưa gửi! Bấm lần nữa để vẫn đăng xuất':'Bấm lần nữa để đăng xuất';return}
@@ -694,8 +728,8 @@ modeEl.onclick=()=>{const D=$('#dlg');
   try{D.showModal()}catch(e){D.setAttribute('open','')}
 };
 loadLocal().then(()=>{const ss=LS.get('kho.auth');
-  if(ss&&ss.uid&&ss.refresh){Object.assign(CL,{on:true,uid:ss.uid,email:ss.email||'',id:ss.id||'',refresh:ss.refresh,exp:+ss.exp||0,
-      R:LS.get('kho.cache.'+ss.uid),out:LS.get('kho.out.'+ss.uid)||[]});
+  if(ss&&ss.uid&&ss.refresh){const sh=ss.shop||ss.uid;Object.assign(CL,{on:true,uid:ss.uid,shop:sh,email:ss.email||'',id:ss.id||'',refresh:ss.refresh,exp:+ss.exp||0,
+      R:LS.get('kho.cache.'+sh),out:LS.get('kho.out.'+sh)||[]});
     if(CL.R){CL.R=normR(CL.R);startCloud(false)}else{CL.R={prods:{},moves:{}};startCloud(true).catch(()=>{CL.err=true;setStatus();setTimeout(()=>startCloud(true).catch(()=>{}),15000)})}}
   setStatus();render()});
 addEventListener('online',()=>{if(CL.on){flush();if(!CL.live)listen()}});
