@@ -65,7 +65,7 @@ button{cursor:pointer}:focus-visible{outline:3px solid var(--in);outline-offset:
 h1{font-size:clamp(28px,6vw,40px);line-height:1.05;margin:0;font-weight:800}
 .mode{font-size:14px;color:var(--ink);background:var(--card);border:1.5px solid var(--rule);border-radius:20px;min-height:40px;padding:0 14px;font-weight:600;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .mode.on{border-color:var(--in);color:var(--in)}.mode.warn{border-color:var(--out);color:var(--out)}
-.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1px;background:var(--rule);border-bottom:1px solid var(--rule)}
+.stats{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:1px;background:var(--rule);border-bottom:1px solid var(--rule)}
 .stats div,.stats .st{background:var(--bg);padding:10px 4px;border:0;text-align:left;cursor:pointer;min-height:64px}
 .stats .st:active{background:var(--inbg)}
 .thumb{width:56px;height:56px;border-radius:8px;object-fit:cover;background:var(--bg);border:1px solid var(--rule);flex:none;display:grid;place-items:center;font-size:11px;color:var(--mut);text-align:center}
@@ -127,6 +127,7 @@ body{background:var(--bg)}
 #gsr button{display:flex;width:100%;justify-content:space-between;gap:8px;align-items:center;text-align:left;border:0;background:none;padding:9px 10px;border-radius:10px;font:inherit;color:inherit;min-height:48px}
 #gsr button:active,#gsr button:hover{background:var(--inbg)}#gsr .g1{min-width:0}#gsr .g1 b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}#gsr .g1 small{display:block;color:var(--mut);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #gsr .g2{flex:none;font-weight:800;text-align:right;font-size:14px}#gsr .none{padding:14px;color:var(--mut)}
+.stats .st{grid-column:span 2}.stats .st2{grid-column:span 3}
 .logo{width:44px;height:44px;border-radius:11px;box-shadow:0 2px 6px #0005}
 .top .mode{background:#ffffff22;color:#fff;border-color:#ffffff55}
 .stats{background:transparent;gap:8px;border:0;margin-top:12px}.stats div,.stats .st{background:var(--card);border-radius:12px;box-shadow:0 1px 3px #0f3d6e14;padding:10px 8px}
@@ -146,7 +147,8 @@ dialog{border-radius:18px;box-shadow:0 10px 40px #0006}
   <button type="button" class="st" id="stA"><b id="stSku">0</b><span>mã hàng ›</span></button>
   <button type="button" class="st" id="stB"><b id="stQty">0</b><span>cái trong kho ›</span></button>
   <button type="button" class="st" id="stC"><b id="stVal">0</b><span id="stValL">giá trị tồn ›</span></button>
-  <button type="button" class="st" id="stD"><b id="stDebt" class="debtv">0</b><span>tổng số nợ ›</span></button>
+  <button type="button" class="st st2" id="stP"><b id="stPaid" style="color:#0b7a3e">0</b><span>khách đã thanh toán ›</span></button>
+  <button type="button" class="st st2" id="stD"><b id="stDebt" class="debtv">0</b><span>tổng số nợ ›</span></button>
 </div>
 <nav class="tabs" role="tablist">
   <button data-t="in" aria-selected="true">Nhập hàng</button>
@@ -1037,7 +1039,7 @@ function stats(){
   $('#stSku').textContent=fmt(ps.length);
   $('#stQty').textContent=fmt(ps.reduce((s,p)=>s+(p.qty||0),0));
   const tv=ps.reduce((s,p)=>s+(p.qty||0)*(p.price||0),0);$('#stVal').textContent=fmtY(tv)+' ¥';$('#stValL').textContent='giá trị tồn ›';
-  {const td=S.moves.reduce((s,m)=>s+debtOf(m),0);$('#stDebt').textContent=td>=1e6?(Math.round(td/1e5)/10).toLocaleString('vi-VN')+' tr':fmt(td)}
+  {const td=S.moves.reduce((s,m)=>s+debtOf(m),0);$('#stDebt').textContent=fmt(td)+' đ';$('#stPaid').textContent=fmt(S.moves.reduce((s,m)=>s+(m.type==='out'?paidOf(m):0),0))+' đ'}
   const low=ps.filter(p=>p.qty<LOW).sort((a,b)=>a.qty-b.qty),el=$('#lowB');
   if(low.length){el.hidden=false;el.innerHTML=`<span><b style="font-size:20px;color:var(--out)">${low.length}</b> mã sắp hết hàng (dưới ${LOW} cái), cần nhập thêm: ${low.slice(0,3).map(p=>esc(p.code)+' ('+p.qty+')').join(', ')}${low.length>3?'…':''}</span><span class="ghost" style="display:grid;place-items:center;min-height:40px;padding:0 12px">Xem</span>`}
   else el.hidden=true;
@@ -1440,6 +1442,7 @@ function custDebtDlg(ck){const c=custData()[ck];if(!c)return;const M=$('#menu'),
     if(ops.length)saveMvs(ops);toast(want?c.name+' còn nợ '+fmt(want)+' VND':c.name+': đã thanh toán đủ');M.close();if($('#dlg').open)dlgRefresh()};
   M.onclick=e=>{const b=e.target.closest('[data-m]');if(b&&b.dataset.m==='x')M.close();else if(e.target===M)M.close()};
   try{M.showModal()}catch(e){M.setAttribute('open','')}}
+$('#stP').onclick=()=>{LT='pay';setTab('log');const lm=$('#lm');lm.dataset.v='';$('#ld').value='';$('#q2').value='';drawLog();$('#pLog').scrollIntoView({behavior:'smooth'})};
 $('#stD').onclick=()=>{CF='debt';setTab('cust');drawCust();$('#pCust').scrollIntoView({behavior:'smooth'})};
 $('#custX').onclick=async()=>{const b=$('#custX');b.disabled=true;try{await custBook($('#cm').value,$('#cx').value)}catch(e){toast('Không tạo được file')}b.disabled=false};
 function custDlg(ck){const c=custData()[ck];const D=$('#dlg');if(!c){D.close();return}
