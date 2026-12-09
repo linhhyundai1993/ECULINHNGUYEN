@@ -130,6 +130,11 @@ form.f{margin-top:12px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr)
 label{display:block;font-size:14px;font-weight:600;margin-bottom:4px}
 input,select,textarea{width:100%;min-height:48px;padding:10px 12px;border:1.5px solid var(--rule);border-radius:10px;background:var(--bg)}
 input.code{font-size:18px;font-weight:700}
+.pc{display:grid;grid-template-columns:1fr 1fr;gap:8px}.pc[hidden]{display:none}.pc p{grid-column:1/-1;margin:0;font-weight:700}
+.pc button{min-height:64px;border-radius:12px;border:2px solid var(--line,#ccc);background:var(--card,#fff);font:inherit;font-weight:800;font-size:17px;color:inherit;padding:6px}
+.pc button small{display:block;font-weight:600;font-size:13px;opacity:.75}
+.pc button.old[aria-pressed=true]{background:#8a5a00;border-color:#8a5a00;color:#fff}.pc button.new[aria-pressed=true]{background:#0b7a3e;border-color:#0b7a3e;color:#fff}.pc button.oth[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:var(--bg)}
+.pc.need button{border-color:#c62828}
 .have{display:flex;align-items:baseline;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:12px 14px;border-radius:10px;background:var(--inbg)}
 .out .have{background:var(--outbg)}
 #nudge[hidden]{display:none}
@@ -256,6 +261,14 @@ const pkey=(code,cat)=>{const k=key(code);return k&&cat?k+'_'+cat:k};
 const catTag=k=>catOf(k)?`<span class="ctag c${catOf(k)}">${esc(catName(catOf(k)))}</span>`:'';
 const LOW=8;
 const hasCode=b=>Object.keys(S.prods).some(k=>k===b||k.startsWith(b+'_'));
+/* đoán loại hàng theo quy luật đánh mã của hãng: KP kim phun, BC bơm cao áp, EC ECU */
+const KIND={KP:['Kim phun','KPC','KPM'],BC:['Bơm cao áp','BCC','BCM'],EC:['ECU','ECC','ECM']};
+const KRULES=[
+ [/^04451/,'KP'],[/^0432/,'KP'],[/^0433/,'KP'],[/^0986435/,'KP'],[/^04450/,'BC'],[/^0986437/,'BC'],[/^0281/,'EC'],[/^0261/,'EC'],[/^0285/,'EC'],
+ [/^095(000|009)/,'KP'],[/^2950[0-9]/,'KP'],[/^295(7|9)/,'KP'],[/^23670/,'KP'],[/^(094000|2940[0-9]|22100)/,'BC'],[/^(275|8966[0-9])/,'EC'],
+ [/^(EJBR|BEBE|EMBR)/,'KP'],[/^28\d{6}$/,'KP'],[/^R?(9422A|9520A|9521A|9323A|9044A)/,'BC'],[/^5WS4/,'KP']];
+const kindOf=c=>{const k=key(c);for(const [r,t] of KRULES)if(r.test(k))return t;return ''};
+const kindOfCat=c=>Object.keys(KIND).find(t=>KIND[t][1]===c||KIND[t][2]===c)||'';
 const codeOfBase=b=>{const k=Object.keys(S.prods).find(k=>k===b||k.startsWith(b+'_'));return k?S.prods[k].code:''};/* dưới 8 cái là sắp hết, cần nhập thêm */
 const ymd=d=>d.getFullYear()+'-'+pad2(d.getMonth()+1)+'-'+pad2(d.getDate());
 const dmy=t=>{const d=new Date(t);return pad2(d.getDate())+'/'+pad2(d.getMonth()+1)+'/'+d.getFullYear()};
@@ -458,7 +471,7 @@ function renameProd(k,code,name,cat){code=String(code||'').trim().replace(/\s+/g
 
 /* ---------- form nhập / xuất ---------- */
 const camIco='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>';
-function drawForm(){
+function drawForm(){S.catNeed=false;
   const out=S.tab==='out',P=$('#pIn');
   P.className='card'+(out?' out':'');
   P.innerHTML=`<div class="shot">
@@ -474,7 +487,7 @@ function drawForm(){
   <form class="f" id="frm" autocomplete="off">
     <div class="full"><label>Danh mục ${out?'xuất':'nhập'}</label><div class="cats" id="fcat">${CATS.map(([c,n])=>`<button type="button" class="cat c${c}" data-cat="${c}" aria-pressed="${c===S.cat}">${n}</button>`).join('')}</div></div>
     <div class="full"><label for="fc">Mã hàng</label><input id="fc" class="code" list="codes" required placeholder="vd: 0 433 172 299"><datalist id="codes">${codeOpts()}</datalist></div>
-    <div class="full have" id="have"></div>
+    <div class="full pc" id="pc" hidden></div><div class="full have" id="have"></div>
     <div><label for="fn">Tên hàng</label><input id="fn" placeholder="vd: Béc phun"></div>
     <div><label for="fb">Hãng</label><input id="fb" placeholder="Bosch / Denso / Delphi"></div>
     <div><label for="fq">Số lượng ${out?'xuất':'nhập'}</label><input id="fq" type="number" inputmode="numeric" min="0" step="1" value="0" required></div>
@@ -491,25 +504,48 @@ function drawForm(){
   const rb=$('#rot');if(rb)rb.onclick=()=>{if(S.im&&!S.busy)recog(S.im,(S.rot+90)%360,true)};
   $('#chips').onclick=e=>{const b=e.target.closest('.chip');if(b)pick(S.cands[+b.dataset.i])};
   ['fc','fq','fp','fs'].forEach(id=>{const el=$('#'+id);if(el)el.addEventListener('input',live)});
+  $('#fc').addEventListener('input',()=>{if(S.catNeed){S.catNeed=false;setCat(S.cat)}});
   $('#fc').addEventListener('change',fillKnown);
   {const el=$('#fp');if(el)el.addEventListener('blur',()=>{el.value=numY(el.value)?fmtY(numY(el.value)):''})}
   $('#frm').onsubmit=submit;
-  $('#fcat').onclick=e=>{const b=e.target.closest('[data-cat]');if(!b)return;S.cat=b.dataset.cat;try{localStorage.setItem('kho.cat',JSON.stringify(S.cat))}catch(err){}
-    document.querySelectorAll('#fcat [data-cat]').forEach(x=>x.setAttribute('aria-pressed',x===b));fillKnown();live()};
+  $('#fcat').onclick=e=>{const b=e.target.closest('[data-cat]');if(b){setCat(b.dataset.cat);fillKnown(true)}};
+  $('#pc').onclick=e=>{const b=e.target.closest('[data-pc]');if(b){setCat(b.dataset.pc);fillKnown(true)}};
   if($('#frt')){refreshRate();$('#fdt').addEventListener('change',refreshRate);$('#frt').addEventListener('input',e=>{if(e.isTrusted)$('#frt').dataset.auto='0'})}
   live();
 }
 function codeOpts(){const seen=new Set();return Object.values(S.prods).filter(p=>{const k=key(p.code);if(seen.has(k))return false;seen.add(k);return true}).map(p=>`<option value="${esc(p.code)}">${esc(p.name)}</option>`).join('')}
-function fillKnown(){
-  const p=S.prods[pkey($('#fc').value,S.cat)];if(!p)return;
+function setCat(c){S.cat=c;S.catNeed=false;try{localStorage.setItem('kho.cat',JSON.stringify(c))}catch(err){}
+  document.querySelectorAll('#fcat [data-cat]').forEach(x=>x.setAttribute('aria-pressed',x.dataset.cat===c&&!S.catNeed))}
+/* sau khi quét / gõ xong mã: tự chuyển đúng nhóm, hỏi Cũ hay Mới nếu chưa rõ */
+function autoCat(code){
+  const b=key(code);S.catNeed=false;if(!b)return;
+  const t=kindOf(code);if(!t||kindOfCat(S.cat)===t)return;
+  const [,o,n]=KIND[t],qo=(S.prods[b+'_'+o]||{}).qty||0,qn=(S.prods[b+'_'+n]||{}).qty||0;
+  if(S.tab==='out'&&(qo>0)!==(qn>0)){setCat(qo>0?o:n);return}
+  S.catNeed=true;document.querySelectorAll('#fcat [data-cat]').forEach(x=>x.setAttribute('aria-pressed','false'));
+}
+function drawPc(){
+  const P=$('#pc');if(!P)return;const code=$('#fc').value,b=key(code);
+  if(!b){P.hidden=true;return}
+  const t=kindOf(code)||kindOfCat(S.cat);let cs=t?[KIND[t][1],KIND[t][2]]:[];
+  CATS.forEach(([c])=>{if(!cs.includes(c)&&S.prods[pkey(code,c)])cs.push(c)});
+  if(cs.length<2&&!S.catNeed){P.hidden=true;return}
+  P.hidden=false;P.classList.toggle('need',!!S.catNeed);
+  P.innerHTML=`<p>${S.catNeed?'Hàng này là cũ hay mới? Chạm để chọn:':'Loại hàng (chạm để đổi):'}</p>`+cs.map(c=>{const pr=S.prods[pkey(code,c)];
+    return `<button type="button" data-pc="${c}" class="${/C$/.test(c)&&c?'old':/M$/.test(c)?'new':'oth'}" aria-pressed="${!S.catNeed&&c===S.cat}">${esc(catName(c))}<small>${pr?'còn '+fmt(pr.qty)+' cái':'chưa có'}</small></button>`}).join('');
+}
+function fillKnown(keep){
+  if(keep!==true)autoCat($('#fc').value);
+  const p=S.prods[pkey($('#fc').value,S.cat)];if(!p){live();return}
   $('#fc').value=p.code;if(!$('#fn').value)$('#fn').value=p.name||'';if(!$('#fb').value)$('#fb').value=p.brand||'';
   const fp=$('#fp');if(fp&&!fp.value&&p.price)fp.value=fmtY(p.price);
   const fs=$('#fs');if(fs&&!fs.value&&p.sell)fs.value=fmt(p.sell);live();
 }
 function live(){
   const out=S.tab==='out',k=pkey($('#fc').value,S.cat),p=S.prods[k],have=p?p.qty:0,q=Math.max(0,parseInt($('#fq').value)||0);
-  const H=$('#have');
-  if(!k)H.innerHTML='<span>Nhập hoặc chụp mã để xem tồn kho</span>';
+  drawPc();const H=$('#have');
+  if(k&&S.catNeed)H.innerHTML='<span class="warn">Chọn Cũ hoặc Mới ở trên trước khi lưu</span>';
+  else if(!k)H.innerHTML='<span>Nhập hoặc chụp mã để xem tồn kho</span>';
   else{
     const after=out?have-q:have+q;
     H.innerHTML=`<span>${esc(catName(S.cat))}: trong kho hiện có <b>${fmt(have)}</b> cái${p?'':' (mã mới)'}</span><span class="${after<0?'warn':''}">${after<0?'Không đủ hàng để xuất':'Sau khi '+(out?'xuất':'nhập')+' còn: <b>'+fmt(after)+'</b>'}</span>`;
@@ -518,11 +554,12 @@ function live(){
   $('#sum').innerHTML=out
     ?(sell?`Thành tiền bán: ${fmt(sell)} VND × ${q} = <b>${fmt(sell*q)} VND</b>`:'Nhập giá bán để tính tiền khách trả')+(cost?`<br>Giá nhập: ${fmtY(cost)} ¥/cái`:'')
     :`Thành tiền nhập: ${fmtY(price)} ¥ × ${q} = <b>${fmtY(price*q)} ¥</b>`;
-  $('#go').disabled=!k||(out&&q<1)||(out&&q>have)||!canWrite;
+  $('#go').disabled=!k||S.catNeed||(out&&q<1)||(out&&q>have)||!canWrite;
   if(!out)$('#go').textContent=q>0?'Xác nhận nhập hàng':'Lưu mã hàng (số lượng 0)';
 }
 function pick(c){
   $('#fc').value=c.code;
+  autoCat(c.code);
   const p=S.prods[pkey(c.code,S.cat)];
   $('#fn').value=(p&&p.name)||c.name||'';$('#fb').value=(p&&p.brand)||c.brand||'';
   const fp=$('#fp');if(fp&&p&&p.price&&!fp.value)fp.value=fmtY(p.price);
