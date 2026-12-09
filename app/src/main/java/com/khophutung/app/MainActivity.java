@@ -292,9 +292,15 @@ public class MainActivity extends Activity {
         super.onDestroy();
     }
 
+    /** Nút Quay lại: để trang lùi về mục trước; chỉ thoát app khi đang ở màn hình chính */
     @Override
     public void onBackPressed() {
-        if (web != null && web.canGoBack()) web.goBack(); else super.onBackPressed();
+        if (web == null) { super.onBackPressed(); return; }
+        web.evaluateJavascript("(window.__back&&window.__back())?'1':'0'", new android.webkit.ValueCallback<String>() {
+            public void onReceiveValue(String v) {
+                if (v == null || !v.contains("1")) MainActivity.super.onBackPressed();
+            }
+        });
     }
 
     private WebResourceResponse serve(Uri u) {
