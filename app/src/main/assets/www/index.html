@@ -30,12 +30,18 @@ button{cursor:pointer}:focus-visible{outline:3px solid var(--in);outline-offset:
 </head>
 <body>
 <style>
+#sync{position:fixed;inset:0;z-index:39;background:#0b1a2bdd;display:grid;place-items:center;padding:20px;backdrop-filter:blur(3px)}#sync[hidden]{display:none}
+#sync .box{background:var(--card);color:var(--ink);border-radius:18px;padding:22px 20px;max-width:420px;width:100%;display:grid;gap:12px;box-shadow:0 10px 40px #0008;text-align:center}
+#sync h2{margin:0;font-size:21px}#sync .why{color:var(--mut);font-size:14px}#sync .acc{background:var(--bg);border-radius:10px;padding:8px;font-weight:700;overflow-wrap:anywhere}
+#sync .spin{width:42px;height:42px;margin:0 auto;border:5px solid var(--rule);border-top-color:var(--in);border-radius:50%;animation:sp 1s linear infinite}@keyframes sp{to{transform:rotate(360deg)}}
 #gate{position:fixed;inset:0;z-index:40;background:var(--bg);overflow:auto;padding:max(24px,env(safe-area-inset-top)) max(5vw,16px) 40px}
 #gate[hidden]{display:none}
 #gate .gbox{max-width:440px;margin:0 auto;display:grid;gap:14px}
 #gate h1{margin:24px 0 0}#gate .lead{color:var(--mut);margin:0}
 #gate .gfoot{color:var(--mut);font-size:14px}
 </style>
+<div id="sync" hidden><div class="box"><div class="spin" id="syS"></div><h2 id="syT">Đang đồng bộ…</h2><div class="why" id="syW"></div><div class="acc" id="syA"></div>
+  <button type="button" class="go" id="syR" style="background:var(--in)">Tiếp tục đồng bộ</button><button type="button" class="ghost" id="syM">Gửi email báo lỗi</button><button type="button" class="ghost" id="syB">Quay về màn hình đăng nhập</button></div></div>
 <div id="gate">
   <div class="gbox">
     <h1>Kho phụ tùng</h1>
@@ -245,7 +251,7 @@ dialog{width:min(560px,94vw);border:0;border-radius:16px;padding:0;background:va
 dialog::backdrop{background:#0008}
 .dh{padding:16px 18px;border-bottom:3px solid var(--ink);display:flex;justify-content:space-between;gap:10px;align-items:flex-start}
 .dh h2{margin:0;font-size:24px;line-height:1.15}
-.db{padding:16px 18px;display:grid;gap:12px}
+.db{padding:16px 18px;display:grid;gap:12px;grid-template-columns:minmax(0,1fr)}.db>*{min-width:0;max-width:100%}dialog{overflow-x:hidden}.db b,.db span{overflow-wrap:anywhere}
 .x{min-width:44px;min-height:44px;border:0;background:none;font-size:26px;line-height:1}
 .acts{display:flex;gap:8px;flex-wrap:wrap}.acts button{flex:1 1 120px}
 .del{color:var(--out);border-color:var(--out)}
@@ -431,7 +437,7 @@ async function flush(){if(CL.flushing||!CL.on)return;CL.flushing=true;let deny=0
       const r=await fetch(base()+(op.path?'/'+op.path:'')+'.json?auth='+encodeURIComponent(t),{method:'PUT',body:JSON.stringify(op.val===undefined?null:op.val)});
       if(r.status===401&&++deny<2){CL.exp=0;continue}
       if(!r.ok)throw new Error('HTTP '+r.status);CL.out.shift();saveCache()}
-    CL.err=false}catch(e){CL.err=true;setTimeout(flush,8000)}finally{CL.flushing=false;setStatus()}}
+    CL.err=false}catch(e){CL.err=true;CL.why=netWhy(e);setTimeout(flush,8000)}finally{CL.flushing=false;setStatus()}}
 async function listen(){if(!CL.on)return;try{if(CL.es)CL.es.close();const t=await token();if(!CL.on)return;
     const es=new EventSource(base()+'.json?auth='+encodeURIComponent(t));CL.es=es;
     const on=patch=>e=>{let d;try{d=JSON.parse(e.data)}catch(x){return}if(!d)return;const path=String(d.path||'/').replace(/^\/+|\/+$/g,'');
@@ -439,9 +445,9 @@ async function listen(){if(!CL.on)return;try{if(CL.es)CL.es.close();const t=awai
       for(const op of CL.out)setPath(CL.R,op.path,op.val);CL.live=true;saveCache();derive();setStatus()};
     es.addEventListener('put',on(false));es.addEventListener('patch',on(true));
     es.addEventListener('auth_revoked',()=>{es.close();CL.exp=0;setTimeout(listen,300)});
-    es.addEventListener('cancel',()=>{es.close();CL.live=false;CL.err=true;setStatus()});
+    es.addEventListener('cancel',()=>{es.close();CL.live=false;CL.err=true;CL.why='Máy chủ từ chối quyền đọc dữ liệu (Quy tắc Firebase).';setStatus()});
     es.onerror=()=>{CL.live=false;setStatus()};es.onopen=()=>{CL.live=true;setStatus()};
-  }catch(e){CL.live=false;setStatus();setTimeout(listen,10000)}}
+  }catch(e){CL.live=false;CL.why=netWhy(e);setStatus();setTimeout(listen,10000)}}
 /* kho chung: tài khoản này đang dùng kho của ai (mặc định: kho của chính mình) */
 async function myShop(){const t=await token();try{const r=await fetch(FB.db+'/users/'+CL.uid+'/shop.json?auth='+encodeURIComponent(t));
     if(r.ok){const v=await r.json();if(typeof v==='string'&&/^[A-Za-z0-9]{20,40}$/.test(v))return v}}catch(e){}return CL.uid}
@@ -477,10 +483,32 @@ async function leaveShop(){const old=CL.shop;
   let r=await apiPut('users/'+CL.uid+'/shop',null);if(!r.ok)throw new Error('Không rời được ('+r.status+').');
   try{await apiPut('kho/'+old+'/members/'+CL.uid,null)}catch(e){}
   if(CL.es)CL.es.close();CL.shop=CL.uid;CL.out=LS.get('kho.out.'+CL.uid)||[];saveSess();await startCloud(true)}
-function setStatus(){const G=document.getElementById('gate');if(G)G.hidden=!!CL.on;if(!modeEl)return;modeEl.classList.toggle('on',CL.on&&!CL.err);modeEl.classList.toggle('warn',CL.on&&CL.err);
+/* ---------- chặn thao tác khi chưa đồng bộ được với máy chủ ---------- */
+const netWhy=e=>!navigator.onLine?'Điện thoại đang mất mạng (Wi-Fi / 4G).':!e?'Mất kết nối tới máy chủ.':(e&&/Failed to fetch|NetworkError|Load failed/i.test(String(e.message||e)))?'Không kết nối được tới máy chủ.':'Máy chủ báo lỗi: '+String((e&&e.message)||e);
+const SG={first:true,bad:0,shown:false,notified:false};
+function syncOk(){return CL.on&&navigator.onLine&&CL.live&&!CL.err}
+function syncGate(){const Y=$('#sync');if(!Y)return;if(!CL.on){Y.hidden=true;SG.shown=false;SG.bad=0;return}
+  if(syncOk()){if(SG.shown&&!SG.first)toast('Đã đồng bộ lại với máy chủ');Y.hidden=true;SG.shown=false;SG.first=false;SG.bad=0;SG.notified=false;return}
+  if(!SG.bad)SG.bad=Date.now();const waited=Date.now()-SG.bad,fail=waited>(SG.first?15000:6000)||!navigator.onLine&&waited>2000;
+  if(!SG.first&&!fail)return;/* mất kết nối thoáng qua: chưa chặn */
+  if(!SG.shown){SG.shown=true;try{$('#menu').open&&$('#menu').close()}catch(e){}try{$('#dlg').open&&$('#dlg').close()}catch(e){}}
+  Y.hidden=false;$('#syS').hidden=fail;$('#syT').textContent=fail?'Chưa đồng bộ được với máy chủ':'Đang đồng bộ dữ liệu…';
+  $('#syW').textContent=fail?((CL.why||netWhy())+' Để tránh sai số tồn kho, tạm khoá nhập / xuất cho đến khi đồng bộ xong.'+(CL.out.length?' Còn '+CL.out.length+' thay đổi chưa gửi lên.':'')):'Đang tải danh sách hàng từ máy chủ, vui lòng chờ.';
+  $('#syA').textContent='Tài khoản: '+CL.email;$('#syM').hidden=!fail;$('#syR').hidden=!fail;
+  if(fail&&!SG.notified){SG.notified=true;try{notify('Chưa đồng bộ với máy chủ',(CL.why||netWhy())+' · Tài khoản '+CL.email)}catch(e){}}}
+function syncRetry(){CL.exp=0;CL.err=false;SG.bad=Date.now();syncGate();
+  const go=()=>{try{flush()}catch(e){}try{listen()}catch(e){}};
+  if(!Object.keys(CL.R.prods||{}).length&&!Object.keys(CL.R.moves||{}).length)startCloud(true).then(()=>{CL.why='';setStatus()}).catch(e=>{CL.err=true;CL.why=netWhy(e);setStatus();go()});else go()}
+function syncMail(){const d=new Date(),body='Báo lỗi đồng bộ – app Kho phụ tùng\n\nTài khoản: '+CL.email+'\nThời gian: '+dmy(d)+' '+d.toTimeString().slice(0,8)+'\nLỗi: '+(CL.why||netWhy())+'\nThay đổi chưa gửi: '+CL.out.length+'\nMạng: '+(navigator.onLine?'có':'không')+'\nMã kho: '+(CL.shop||CL.uid)+'\nThiết bị: '+navigator.userAgent;
+  const sub='Kho phụ tùng: chưa đồng bộ được ('+dmy(d)+')';
+  try{if(window.NativeNotify&&window.NativeNotify.mail){window.NativeNotify.mail(CL.email,sub,body);return}}catch(e){}
+  location.href='mailto:'+encodeURIComponent(CL.email)+'?subject='+encodeURIComponent(sub)+'&body='+encodeURIComponent(body)}
+setInterval(()=>{try{syncGate()}catch(e){}},2000);
+addEventListener('online',()=>{try{syncRetry()}catch(e){}});addEventListener('offline',()=>{CL.live=false;CL.why=netWhy();setStatus()});
+function setStatus(){try{syncGate()}catch(e){}const G=document.getElementById('gate');if(G)G.hidden=!!CL.on;if(!modeEl)return;modeEl.classList.toggle('on',CL.on&&!CL.err);modeEl.classList.toggle('warn',CL.on&&CL.err);
   if(!CL.on){modeEl.textContent='Chưa đăng nhập · Đồng bộ';return}
   const n=CL.out.length;modeEl.textContent=CL.email.split('@')[0]+' · '+(n?(CL.err?'Mất mạng, chờ gửi '+n:'Đang gửi '+n+'…'):(CL.live?'Đã đồng bộ':'Đang kết nối…'))}
-function logout(silent){if(CL.es)CL.es.close();CL.es=null;CL.on=false;CL.shop='';CL.id='';CL.refresh='';CL.live=false;saveSess();setStatus();if(!silent)render()}
+function logout(silent){SG.first=true;if(CL.es)CL.es.close();CL.es=null;CL.on=false;CL.shop='';CL.id='';CL.refresh='';CL.live=false;saveSess();setStatus();if(!silent)render()}
 
 async function commit(type,p){
   const k=p.k||pkey(p.code,p.cat!==undefined?p.cat:S.cat);if(!k)throw new Error('Chưa có mã hàng');
@@ -1541,9 +1569,10 @@ async function doAuth(kind,e,p,errEl){e=String(e||'').trim();errEl.textContent='
       R:LS.get('kho.cache.'+j.localId)||{prods:{},moves:{}},out:LS.get('kho.out.'+j.localId)||[],err:false});saveSess();
     LS.set('kho.lastEmail',CL.email);
     if($('#grem')&&$('#grem').checked)LS.set('kho.rem',{e:CL.email,p:btoa(unescape(encodeURIComponent(p)))});else if($('#grem'))LS.set('kho.rem',null);
-    await startCloud(true);errEl.textContent='';setStatus();toast(kind==='signUp'?'Đã tạo tài khoản':'Đã đăng nhập');
+    SG.first=true;SG.bad=0;await startCloud(true);errEl.textContent='';setStatus();toast(kind==='signUp'?'Đã tạo tài khoản':'Đã đăng nhập');
     if(kind==='signUp'||(!Object.keys(S.prods).length&&CL.shop===CL.uid))setTimeout(()=>{modeEl.click();setTimeout(()=>{const jj=$('#jc');if(jj){jj.scrollIntoView({block:'center'});jj.focus()}},150)},400);
     return true}catch(err){if(CL.on&&!CL.shop){CL.on=false;saveSess()}setStatus();errEl.textContent=err.message||'Lỗi';return false}}
+$('#syR').onclick=syncRetry;$('#syM').onclick=syncMail;$('#syB').onclick=()=>{logout();toast('Đã về màn hình đăng nhập. Đăng nhập lại để đồng bộ.')};
 {const busy=v=>document.querySelectorAll('#gf button').forEach(b=>b.disabled=v);
   $('#gf').onsubmit=async e=>{e.preventDefault();busy(true);await doAuth('signInWithPassword',$('#ge').value,$('#gp').value,$('#gerr'));busy(false)};
   $('#gup').onclick=async()=>{busy(true);await doAuth('signUp',$('#ge').value,$('#gp').value,$('#gerr'));busy(false)};

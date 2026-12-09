@@ -53,6 +53,19 @@ public class MainActivity extends Activity {
     /** Trang web hỏi: app vừa được mở lại sau khi tắt hẳn? (để tự đăng xuất) */
     public class NotifyBridge {
         @JavascriptInterface public void show(int id, String title, String text) { Notifier.show(MainActivity.this, id, title, text); }
+        @JavascriptInterface public void mail(String to, String subject, String body) {
+            runOnUiThread(() -> {
+                try {
+                    Intent i = new Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:"));
+                    i.putExtra(Intent.EXTRA_EMAIL, new String[]{ to });
+                    i.putExtra(Intent.EXTRA_SUBJECT, subject);
+                    i.putExtra(Intent.EXTRA_TEXT, body);
+                    startActivity(Intent.createChooser(i, "Gửi email báo lỗi"));
+                } catch (Exception e) {
+                    android.widget.Toast.makeText(MainActivity.this, "Không mở được ứng dụng email", android.widget.Toast.LENGTH_LONG).show();
+                }
+            });
+        }
         @JavascriptInterface public void monthEnd(String text) { Notifier.scheduleMonthEnd(MainActivity.this, text); }
         @JavascriptInterface public void ask() {
             if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED)
