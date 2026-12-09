@@ -51,6 +51,15 @@ public class MainActivity extends Activity {
     static boolean alive = false;
 
     /** Trang web hỏi: app vừa được mở lại sau khi tắt hẳn? (để tự đăng xuất) */
+    public class NotifyBridge {
+        @JavascriptInterface public void show(int id, String title, String text) { Notifier.show(MainActivity.this, id, title, text); }
+        @JavascriptInterface public void monthEnd(String text) { Notifier.scheduleMonthEnd(MainActivity.this, text); }
+        @JavascriptInterface public void ask() {
+            if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != PackageManager.PERMISSION_GRANTED)
+                runOnUiThread(() -> requestPermissions(new String[]{ "android.permission.POST_NOTIFICATIONS" }, 77));
+        }
+    }
+
     public class AppBridge {
         @JavascriptInterface
         public boolean coldStart() { boolean c = !alive; alive = true; return c; }
@@ -187,6 +196,7 @@ public class MainActivity extends Activity {
         web.addJavascriptInterface(new FileBridge(), "NativeFile");
         web.addJavascriptInterface(new HttpBridge(), "NativeHttp");
         web.addJavascriptInterface(new AppBridge(), "NativeApp");
+        web.addJavascriptInterface(new NotifyBridge(), "NativeNotify");
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
