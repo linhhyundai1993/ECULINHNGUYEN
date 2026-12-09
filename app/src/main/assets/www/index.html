@@ -29,6 +29,28 @@ button{cursor:pointer}:focus-visible{outline:3px solid var(--in);outline-offset:
 </style>
 </head>
 <body>
+<style>
+#gate{position:fixed;inset:0;z-index:40;background:var(--bg);overflow:auto;padding:max(24px,env(safe-area-inset-top)) max(5vw,16px) 40px}
+#gate[hidden]{display:none}
+#gate .gbox{max-width:440px;margin:0 auto;display:grid;gap:14px}
+#gate h1{margin:24px 0 0}#gate .lead{color:var(--mut);margin:0}
+#gate .gfoot{color:var(--mut);font-size:14px}
+</style>
+<div id="gate">
+  <div class="gbox">
+    <h1>Kho phụ tùng</h1>
+    <p class="lead">Đăng nhập bằng Gmail để nhập hàng, xuất hàng và xem tồn kho.</p>
+    <form class="card" id="gf" style="display:grid;gap:12px" autocomplete="on">
+      <div><label for="ge">Gmail</label><input id="ge" type="email" autocomplete="username" inputmode="email" autocapitalize="off" placeholder="vd: tencuahang@gmail.com" required></div>
+      <div><label for="gp">Mật khẩu (ít nhất 6 ký tự)</label><input id="gp" type="password" autocomplete="current-password" minlength="6" required></div>
+      <div id="gerr" style="color:var(--out);font-weight:600"></div>
+      <button class="go" id="gin" style="background:var(--in)">Đăng nhập</button>
+      <button type="button" class="ghost" id="gup">Tạo tài khoản mới</button>
+      <button type="button" class="ghost" id="gfp" style="border:0;text-decoration:underline">Quên mật khẩu?</button>
+    </form>
+    <p class="gfoot">Nhân viên: tạo tài khoản bằng Gmail của mình, sau đó nhập Gmail của chủ kho để dùng chung kho. Cần có mạng để đăng nhập lần đầu.</p>
+  </div>
+</div>
 <div class="wrap">
 
 <style>
@@ -352,7 +374,7 @@ async function leaveShop(){const old=CL.shop;
   let r=await apiPut('users/'+CL.uid+'/shop',null);if(!r.ok)throw new Error('Không rời được ('+r.status+').');
   try{await apiPut('kho/'+old+'/members/'+CL.uid,null)}catch(e){}
   if(CL.es)CL.es.close();CL.shop=CL.uid;CL.out=LS.get('kho.out.'+CL.uid)||[];saveSess();await startCloud(true)}
-function setStatus(){if(!modeEl)return;modeEl.classList.toggle('on',CL.on&&!CL.err);modeEl.classList.toggle('warn',CL.on&&CL.err);
+function setStatus(){const G=document.getElementById('gate');if(G)G.hidden=!!CL.on;if(!modeEl)return;modeEl.classList.toggle('on',CL.on&&!CL.err);modeEl.classList.toggle('warn',CL.on&&CL.err);
   if(!CL.on){modeEl.textContent='Chưa đăng nhập · Đồng bộ';return}
   const n=CL.out.length;modeEl.textContent=CL.email.split('@')[0]+' · '+(n?(CL.err?'Mất mạng, chờ gửi '+n:'Đang gửi '+n+'…'):(CL.live?'Đã đồng bộ':'Đang kết nối…'))}
 function logout(silent){if(CL.es)CL.es.close();CL.es=null;CL.on=false;CL.shop='';CL.id='';CL.refresh='';CL.live=false;saveSess();setStatus();if(!silent)render()}
@@ -995,6 +1017,22 @@ modeEl.onclick=()=>{const D=$('#dlg');
   const f=$('#lf');if(f)f.onsubmit=e=>{e.preventDefault();go('signInWithPassword')};
   try{D.showModal()}catch(e){D.setAttribute('open','')}
 };
+/* đăng nhập trên màn hình chính */
+async function doAuth(kind,e,p,errEl){e=String(e||'').trim();errEl.textContent='';
+  if(!e||!p){errEl.textContent='Nhập Gmail và mật khẩu.';return false}
+  errEl.innerHTML='<span class="busy"></span>Đang đăng nhập…';
+  try{const j=await authCall(kind,e,p);if(!CL.on){const cur=LS.get('kho.v1');if(cur&&cur.prods&&Object.keys(cur.prods).length)LS.set('kho.v1.pre',cur)}
+    Object.assign(CL,{on:true,uid:j.localId,shop:'',email:j.email||e,id:j.idToken,refresh:j.refreshToken,exp:Date.now()+(+j.expiresIn||3600)*1000,
+      R:LS.get('kho.cache.'+j.localId)||{prods:{},moves:{}},out:LS.get('kho.out.'+j.localId)||[],err:false});saveSess();
+    await startCloud(true);errEl.textContent='';setStatus();toast(kind==='signUp'?'Đã tạo tài khoản':'Đã đăng nhập');
+    if(kind==='signUp'||(!Object.keys(S.prods).length&&CL.shop===CL.uid))setTimeout(()=>{modeEl.click();setTimeout(()=>{const jj=$('#jc');if(jj){jj.scrollIntoView({block:'center'});jj.focus()}},150)},400);
+    return true}catch(err){if(CL.on&&!CL.shop){CL.on=false;saveSess()}setStatus();errEl.textContent=err.message||'Lỗi';return false}}
+{const busy=v=>document.querySelectorAll('#gf button').forEach(b=>b.disabled=v);
+  $('#gf').onsubmit=async e=>{e.preventDefault();busy(true);await doAuth('signInWithPassword',$('#ge').value,$('#gp').value,$('#gerr'));busy(false)};
+  $('#gup').onclick=async()=>{busy(true);await doAuth('signUp',$('#ge').value,$('#gp').value,$('#gerr'));busy(false)};
+  $('#gfp').onclick=async()=>{const e=$('#ge').value.trim();if(!e){$('#gerr').textContent='Nhập Gmail trước, rồi bấm Quên mật khẩu.';return}
+    try{const r=await fetch(FB.auth+'sendOobCode?key='+FB.key,{method:'POST',headers:{'Content-Type':'application/json','X-Firebase-Locale':'vi'},body:JSON.stringify({requestType:'PASSWORD_RESET',email:e})});
+      $('#gerr').textContent=r.ok?'Đã gửi thư đặt lại mật khẩu tới '+e+'. Mở Gmail (cả mục Thư rác) để đặt mật khẩu mới.':'Không gửi được, kiểm tra lại Gmail.'}catch(err){$('#gerr').textContent='Không có mạng.'}}}
 loadLocal().then(()=>{const ss=LS.get('kho.auth');
   if(ss&&ss.uid&&ss.refresh){const sh=ss.shop||ss.uid;Object.assign(CL,{on:true,uid:ss.uid,shop:sh,email:ss.email||'',id:ss.id||'',refresh:ss.refresh,exp:+ss.exp||0,
       R:LS.get('kho.cache.'+sh),out:LS.get('kho.out.'+sh)||[]});
