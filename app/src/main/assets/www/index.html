@@ -59,7 +59,7 @@ button{cursor:pointer}:focus-visible{outline:3px solid var(--in);outline-offset:
 h1{font-size:clamp(28px,6vw,40px);line-height:1.05;margin:0;font-weight:800}
 .mode{font-size:14px;color:var(--ink);background:var(--card);border:1.5px solid var(--rule);border-radius:20px;min-height:40px;padding:0 14px;font-weight:600;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .mode.on{border-color:var(--in);color:var(--in)}.mode.warn{border-color:var(--out);color:var(--out)}
-.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1px;background:var(--rule);border-bottom:1px solid var(--rule)}
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1px;background:var(--rule);border-bottom:1px solid var(--rule)}
 .stats div,.stats .st{background:var(--bg);padding:10px 4px;border:0;text-align:left;cursor:pointer;min-height:64px}
 .stats .st:active{background:var(--inbg)}
 .thumb{width:56px;height:56px;border-radius:8px;object-fit:cover;background:var(--bg);border:1px solid var(--rule);flex:none;display:grid;place-items:center;font-size:11px;color:var(--mut);text-align:center}
@@ -80,7 +80,7 @@ h1{font-size:clamp(28px,6vw,40px);line-height:1.05;margin:0;font-weight:800}
 .seg button[data-lt=in][aria-selected=true]{background:var(--in);border-color:var(--in);color:#fff}.seg button[data-lt=out][aria-selected=true]{background:var(--out);border-color:var(--out);color:#fff}
 #lsum{flex-direction:column;align-items:flex-start;gap:2px}#lsum .big{font-size:clamp(24px,7vw,34px);font-weight:800;line-height:1.1;font-variant-numeric:tabular-nums}
 .tbl{width:100%;border-collapse:collapse;font-size:14px}.tbl th,.tbl td{padding:6px 4px;border-bottom:1px solid var(--rule);text-align:right;white-space:nowrap}.tbl th:first-child,.tbl td:first-child{text-align:left;white-space:normal}
-.stats b{display:block;font-size:clamp(20px,5vw,28px);line-height:1.1;font-variant-numeric:tabular-nums;white-space:nowrap}
+.stats b{display:block;font-size:clamp(17px,4.4vw,28px);line-height:1.1;font-variant-numeric:tabular-nums;white-space:nowrap}
 .stats span{font-size:13px;color:var(--mut)}
 .tabs{display:flex;gap:6px;padding:12px 0;position:sticky;top:0;background:var(--bg);z-index:5;overflow-x:auto}
 .tabs button{flex:1 0 auto;min-height:46px;padding:0 14px;border:1.5px solid var(--rule);background:var(--card);border-radius:10px;font-weight:600}
@@ -96,6 +96,7 @@ h1{font-size:clamp(28px,6vw,40px);line-height:1.05;margin:0;font-weight:800}
   <button type="button" class="st" id="stA"><b id="stSku">0</b><span>mã hàng ›</span></button>
   <button type="button" class="st" id="stB"><b id="stQty">0</b><span>cái trong kho ›</span></button>
   <button type="button" class="st" id="stC"><b id="stVal">0</b><span id="stValL">giá trị tồn ›</span></button>
+  <button type="button" class="st" id="stD"><b id="stDebt" class="debtv">0</b><span>tổng số nợ ›</span></button>
 </div>
 <nav class="tabs" role="tablist">
   <button data-t="in" aria-selected="true">Nhập hàng</button>
@@ -280,8 +281,8 @@ const catTag=k=>catOf(k)?`<span class="ctag c${catOf(k)}">${esc(catName(catOf(k)
 const LOW=8;
 /* công nợ: paid = số tiền khách đã trả cho lần xuất; -1 = dữ liệu cũ, coi như đã trả đủ */
 const totOf=m=>(+m.qty||0)*(+m.sell||0);
-const paidOf=m=>m.paid>=0?Math.min(m.paid,totOf(m)):totOf(m);
-const debtOf=m=>m.type==='out'&&m.paid>=0?Math.max(0,totOf(m)-m.paid):0;
+const paidOf=m=>m.paid>=0?Math.min(m.paid,totOf(m)):0;
+const debtOf=m=>m.type==='out'?Math.max(0,totOf(m)-(m.paid>=0?m.paid:0)):0;
 const ckey=c=>String(c||'').trim().toLowerCase().replace(/\s+/g,' ');
 /* hãng theo nhóm hàng */
 const BR_INJ=['Bosch','Denso','Delphi','Continental','Siemens VDO','Cummins','Caterpillar','Zexel','Stanadyne'];
@@ -842,7 +843,7 @@ function drawStock(){const L=lastInMap();{const n=Object.values(S.prods).filter(
     <div class="q">${fmt(p.qty)}<small>${p.price?'nhập '+fmtY(p.price)+' ¥':'chưa có giá nhập'}</small><small>${p.sell?'bán '+fmt(p.sell)+' VND':'chưa có giá bán'}</small><button type="button" class="qin" data-qin="${esc(k)}">+ Nhập</button></div></li>`).join('')
     :`<li class="empty" style="display:block;cursor:default">${q?'Không tìm thấy mã “'+esc(q)+'”':'Kho đang trống. Vào tab Nhập hàng để thêm.'}</li>`;
 }
-function payTag(m){if(!(m.paid>=0))return '';const d=debtOf(m);
+function payTag(m){const d=debtOf(m);
   return d?`<br><span class="paytag no">NỢ ${fmt(d)} VND</span> từ ngày ${esc(dmy(m.ts))}${paidOf(m)?' · đã trả '+fmt(paidOf(m)):''}`:`<span class="paytag ok">Đã thanh toán${m.pts&&dmy(m.pts)!==dmy(m.ts)?' '+esc(dmy(m.pts)):''}</span>`}
 function moveRow(m){return `<li data-k="${esc(m.key)}" data-mv="1" data-id="${esc(m.id||'')}"><div><div class="c code"><span class="tag ${m.type}">${m.type==='in'?'NHẬP':'XUẤT'}</span>${esc(m.code)}</div>${catTag(m.key)}<div class="n">${esc(tm(m.ts))}${m.cust?' · Khách: <b>'+esc(m.cust)+'</b>':''}${S.prods[m.key]&&S.prods[m.key].brand?' · '+esc(S.prods[m.key].brand):''}${m.note?' · '+esc(m.note):''}</div></div>
   <div class="q">${m.type==='in'?'+':'−'}${fmt(m.qty)}<small>còn ${fmt(m.after)}</small></div>
@@ -874,6 +875,7 @@ function stats(){
   $('#stSku').textContent=fmt(ps.length);
   $('#stQty').textContent=fmt(ps.reduce((s,p)=>s+(p.qty||0),0));
   const tv=ps.reduce((s,p)=>s+(p.qty||0)*(p.price||0),0);$('#stVal').textContent=fmtY(tv)+' ¥';$('#stValL').textContent='giá trị tồn ›';
+  {const td=S.moves.reduce((s,m)=>s+debtOf(m),0);$('#stDebt').textContent=td>=1e6?(Math.round(td/1e5)/10).toLocaleString('vi-VN')+' tr':fmt(td)}
   const low=ps.filter(p=>p.qty<LOW).sort((a,b)=>a.qty-b.qty),el=$('#lowB');
   if(low.length){el.hidden=false;el.innerHTML=`<span><b style="font-size:20px;color:var(--out)">${low.length}</b> mã sắp hết hàng (dưới ${LOW} cái), cần nhập thêm: ${low.slice(0,3).map(p=>esc(p.code)+' ('+p.qty+')').join(', ')}${low.length>3?'…':''}</span><span class="ghost" style="display:grid;place-items:center;min-height:40px;padding:0 12px">Xem</span>`}
   else el.hidden=true;
@@ -1139,7 +1141,7 @@ function drawCust(){const L=$('#custList');if(!L)return;const C=custData(),q=$('
     .filter(([,c,hit,byName])=>(CF!=='debt'||c.debt>0)&&(CF!=='paid'||!c.debt)&&(hit.length||(byName&&from===-Infinity)))
     .sort((a,b)=>CF==='debt'?(a[1].since-b[1].since):(b[1].last-a[1].last));
   const td=nd.reduce((s,[,c])=>s+c.debt,0),tb=rows.reduce((s,r)=>s+r[2].reduce((x,m)=>x+totOf(m),0),0);
-  $('#csum').innerHTML=`<span>Tổng khách đang nợ</span><span class="big debtv">${fmt(td)} VND</span><span style="color:var(--mut)">${fmt(nd.length)} khách còn nợ · ${fmt(rows.length)} khách trong danh sách${q?' · mua “'+esc(q)+'”':''} · tiền mua ${fmt(tb)} VND</span>`;
+  $('#csum').innerHTML=`<span style="font-weight:800">TỔNG SỐ NỢ</span><span class="big debtv">${fmt(td)} VND</span><span style="color:var(--mut)">${fmt(nd.length)} khách còn nợ · ${fmt(rows.length)} khách trong danh sách${q?' · mua “'+esc(q)+'”':''} · tiền mua ${fmt(tb)} VND</span>`;
   L.innerHTML=rows.length?rows.map(([ck,c,hit])=>{const n=hit.reduce((s,m)=>s+m.qty,0),t=hit.reduce((s,m)=>s+totOf(m),0);
     return `<li data-ck="${esc(ck)}"><div style="min-width:0"><div class="c" style="font-size:18px;font-weight:800">${esc(c.name)}</div><div class="n">${fmt(hit.length)} lần mua · ${fmt(n)} cái · ${fmt(t)} VND${q&&!c.name.toLowerCase().includes(ql)?' (hàng “'+esc(q)+'”)':''}</div><div class="n" style="font-size:13px">Mua gần nhất ${esc(dmy(c.last))}${c.debt?' · <span class="debtv">nợ từ '+esc(dmy(c.since))+'</span>':''}</div></div>
     <div class="paybar"><button type="button" class="ok${c.debt?'':' on'}" data-cpay="ok">Đã thanh toán</button><button type="button" class="no${c.debt?' on':''}" data-cpay="no">${c.debt?'Còn nợ '+fmt(c.debt):'Còn nợ'}</button></div></li>`}).join('')
@@ -1166,6 +1168,7 @@ function custDebtDlg(ck){const c=custData()[ck];if(!c)return;const M=$('#menu'),
     if(ops.length)saveMvs(ops);toast(want?c.name+' còn nợ '+fmt(want)+' VND':c.name+': đã thanh toán đủ');M.close();if($('#dlg').open)dlgRefresh()};
   M.onclick=e=>{const b=e.target.closest('[data-m]');if(b&&b.dataset.m==='x')M.close();else if(e.target===M)M.close()};
   try{M.showModal()}catch(e){M.setAttribute('open','')}}
+$('#stD').onclick=()=>{CF='debt';setTab('cust');drawCust();$('#pCust').scrollIntoView({behavior:'smooth'})};
 $('#custX').onclick=()=>custExportDlg('');
 function custDlg(ck){const c=custData()[ck];const D=$('#dlg');if(!c){D.close();return}
   const ms=c.ms.slice().sort((a,b)=>b.ts-a.ts);
