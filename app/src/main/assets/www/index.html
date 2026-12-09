@@ -1230,11 +1230,13 @@ function payDlg(ck){const c=custData()[ck];if(!c)return;const M=$('#menu');
   try{M.showModal()}catch(e){M.setAttribute('open','')}}
 function custExportDlg(ck){const M=$('#menu'),now=new Date(),cur=now.getFullYear()+'-'+pad2(now.getMonth()+1),c=ck?custData()[ck]:null;
   M.innerHTML=`<div class="mh"><b>${c?'Excel khách '+esc(c.name):'Excel từng khách hàng'}</b><div style="color:var(--mut);font-size:14px">${c?'Bảng kê hàng đã mua, đã trả, còn nợ và ngày nợ.':'Một file gồm trang Công nợ tổng hợp và mỗi khách một trang riêng.'}</div></div>
-  <div class="db"><div><label for="em">Tháng</label><input id="em" type="month" value="${now.getDate()<=10?prevYM():cur}" max="${cur}"></div>
+  <div class="db"><div><label for="em">Tháng</label><input id="em" type="month" value="${cur}" max="${cur}"></div>
   <button class="go" data-m="go" style="background:var(--in)">Xuất Excel</button><button class="ghost" data-m="all">Xuất toàn bộ (mọi tháng)</button><button type="button" class="ghost" data-m="x">Huỷ</button></div>`;
   M.onclick=async e=>{const b=e.target.closest('[data-m]');if(!b){if(e.target===M)M.close();return}if(b.dataset.m==='x'){M.close();return}
     b.disabled=true;try{await custBook(b.dataset.m==='all'?'':($('#em').value||cur),ck);M.close()}catch(err){toast('Không tạo được file');b.disabled=false}};
   try{M.showModal()}catch(e){M.setAttribute('open','')}}
+/* định dạng số tiền 1.234.567 trong Excel */
+function moneyFmt(X,w,cols,from){const r=X.utils.decode_range(w['!ref']);for(let R=from;R<=r.e.r;R++)for(const C of cols){const c=w[X.utils.encode_cell({r:R,c:C})];if(c&&c.t==='n')c.z='#,##0'}}
 async function custBook(ym,only){const X=await loadXlsx(),wb=X.utils.book_new(),C=custData(),[from,to]=monthRange(ym);
   const lbl=ym?'tháng '+ym.split('-').reverse().join('/'):'toàn bộ';
   const list=Object.entries(C).filter(([ck,c])=>(!only||ck===only)&&(c.ms.some(m=>m.ts>=from&&m.ts<to)||c.debt>0)).sort((a,b)=>a[1].name.localeCompare(b[1].name,'vi'));
@@ -1244,17 +1246,19 @@ async function custBook(ym,only){const X=await loadXlsx(),wb=X.utils.book_new(),
   for(const [ck,c] of list){const ms=c.ms.filter(m=>m.ts>=from&&m.ts<to).sort((a,b)=>a.ts-b.ts),old=c.ms.filter(m=>m.ts<from).reduce((s,m)=>s+debtOf(m),0);
     const t=ms.reduce((s,m)=>s+totOf(m),0),pd=ms.reduce((s,m)=>s+paidOf(m),0),dd=ms.reduce((s,m)=>s+debtOf(m),0);
     sumRows.push([c.name,ms.length,ms.reduce((s,m)=>s+m.qty,0),t,pd,dd,old,c.debt,c.since?dmy(c.since):'']);
-    const a=[['BẢNG KÊ KHÁCH HÀNG: '+c.name],['Kỳ: '+lbl],[],['Ngày mua','Mã hàng','Danh mục','Tên hàng','Hãng','Số lượng','Đơn giá (VND)','Thành tiền (VND)','Đã trả (VND)','Còn nợ (VND)','Tình trạng','Ghi chú']]
-      .concat(ms.map(m=>{const d=debtOf(m),pr=S.prods[m.key]||{};return [dmy(m.ts),m.code,catName(catOf(m.key)),m.name||pr.name||'',pr.brand||'',m.qty,m.sell||0,totOf(m),paidOf(m),d,d?'Nợ từ '+dmy(m.ts):('Đã thanh toán'+(m.pts?' '+dmy(m.pts):'')),m.note||'']}));
-    a.push([],['Tổng trong kỳ','','','','',ms.reduce((s,m)=>s+m.qty,0),'',t,pd,dd]);
-    if(ym)a.push(['Nợ các tháng trước','','','','','','','','',old]);
-    a.push(['TỔNG NỢ HIỆN TẠI','','','','','','','','',c.debt,c.since?'Nợ từ '+dmy(c.since):'']);
-    const w=X.utils.aoa_to_sheet(a);w['!cols']=[{wch:11},{wch:18},{wch:14},{wch:22},{wch:12},{wch:9},{wch:14},{wch:16},{wch:14},{wch:14},{wch:22},{wch:20}];
+    const a=[['BẢNG KÊ HÀNG XUẤT CHO KHÁCH: '+c.name],['Kỳ: '+lbl+' · Ngày in: '+dmy(Date.now())],[],['STT','Ngày xuất','Giờ','Mã hàng','Tên hàng','Danh mục','Hãng','Số lượng (cái)','Giá bán 1 cái (VND)','Thành tiền (VND)','Đã trả (VND)','Còn nợ (VND)','Tình trạng','Ghi chú']]
+      .concat(ms.map((m,i)=>{const d=debtOf(m),pr=S.prods[m.key]||{};return [i+1,dmy(m.ts),new Date(m.ts).toTimeString().slice(0,5),m.code,m.name||pr.name||'',catName(catOf(m.key)),pr.brand||'',m.qty,m.sell||0,totOf(m),paidOf(m),d,d?'Nợ từ '+dmy(m.ts):('Đã thanh toán'+(m.pts?' '+dmy(m.pts):'')),m.note||'']}));
+    if(!ms.length)a.push(['','(Không có lần xuất nào trong '+lbl+')']);
+    a.push([],['','TỔNG TRONG KỲ','','','','','',ms.reduce((s,m)=>s+m.qty,0),'',t,pd,dd]);
+    if(ym)a.push(['','Nợ các tháng trước','','','','','','','','','',old]);
+    a.push(['','TỔNG NỢ HIỆN TẠI','','','','','','','','','',c.debt,c.since?'Nợ từ '+dmy(c.since):'']);
+    const w=X.utils.aoa_to_sheet(a);w['!cols']=[{wch:5},{wch:11},{wch:6},{wch:18},{wch:22},{wch:14},{wch:12},{wch:10},{wch:15},{wch:16},{wch:14},{wch:14},{wch:22},{wch:18}];
+    moneyFmt(X,w,[8,9,10,11],4);
     let nm=c.name.replace(/[\[\]:*?\/\\]/g,' ').trim().slice(0,28)||'Khach',i=2;while(used.has(nm.toLowerCase()))nm=nm.slice(0,26)+' '+(i++);used.add(nm.toLowerCase());
     if(!only&&used.size===1){/* trang tổng hợp đứng đầu, thêm sau khi xong */}
     X.utils.book_append_sheet(wb,w,nm)}
   if(!only){sumRows.push([],['TỔNG','',' ',...[3,4,5,6,7].map(i=>sumRows.slice(3).reduce((s,r)=>s+(+r[i]||0),0))]);
-    const w0=X.utils.aoa_to_sheet(sumRows);w0['!cols']=[{wch:26},{wch:10},{wch:8},{wch:15},{wch:15},{wch:16},{wch:16},{wch:20},{wch:12}];
+    const w0=X.utils.aoa_to_sheet(sumRows);moneyFmt(X,w0,[3,4,5,6,7],3);w0['!cols']=[{wch:26},{wch:10},{wch:8},{wch:15},{wch:15},{wch:16},{wch:16},{wch:20},{wch:12}];
     X.utils.book_append_sheet(wb,w0,'Công nợ');wb.SheetNames.unshift(wb.SheetNames.pop())}
   const tag=ym?'thang-'+ym.split('-')[1]+'-'+ym.split('-')[0]:'toan-bo';
   const fname=only?('Khach-'+(list[0][1].name.replace(/[^\p{L}\p{N} ._-]/gu,'').trim().replace(/\s+/g,'-')||'khach')+'-'+tag+'.xlsx'):('Cong-no-khach-hang-'+tag+'.xlsx');
