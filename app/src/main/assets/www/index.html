@@ -77,6 +77,8 @@ h1{font-size:clamp(28px,6vw,40px);line-height:1.05;margin:0;font-weight:800}
 .ctag{display:inline-block;font-size:12px;font-weight:800;padding:1px 8px;border-radius:5px;margin:2px 0;color:#fff;background:#555}
 .ctag.cKPC,.ctag.cBCC,.ctag.cECC{background:#8a5a00}.ctag.cKPM,.ctag.cBCM,.ctag.cECM{background:#0b7a3e}
 .hist{display:flex;flex-wrap:wrap;gap:6px;width:100%;margin-top:6px}.hist:empty{display:none}.hist b{font-size:13px;color:var(--mut);width:100%}.hist button{border:1.5px solid var(--rule);background:var(--card);border-radius:8px;padding:4px 10px;min-height:36px;font:inherit;font-size:14px;font-weight:700;color:inherit}.hist button.x{color:var(--mut);font-weight:600}
+.sug{display:grid;gap:0;margin-top:4px;border:1.5px solid var(--ink);border-radius:10px;overflow:hidden;background:var(--card);width:100%}.sug[hidden]{display:none}
+.sug button{display:block;text-align:left;border:0;border-bottom:1px solid var(--rule);background:var(--card);padding:8px 12px;min-height:44px;font:inherit;color:inherit}.sug button:last-child{border-bottom:0}.sug button:active{background:var(--inbg)}.sug b{font-family:"Roboto Mono",ui-monospace,monospace;font-size:15px}.sug small{display:block;color:var(--mut);font-size:12px}
 .qbtn{display:flex;gap:6px;justify-content:flex-end}.qbtn .qin{margin-top:6px}.qout{border-color:var(--out)!important;background:#fdecea!important;color:var(--out)!important}.qout:disabled{opacity:.4}
 .qin{display:block;margin-top:6px;min-height:36px;padding:0 10px;border-radius:8px;border:1.5px solid var(--in);background:var(--inbg);color:var(--in);font-weight:700;font-size:14px;white-space:nowrap}
 .seg button[data-lt=in][aria-selected=true]{background:var(--in);border-color:var(--in);color:#fff}.seg button[data-lt=out][aria-selected=true]{background:var(--out);border-color:var(--out);color:#fff}
@@ -195,7 +197,7 @@ input.code{font-size:15px;font-weight:700}
 <datalist id="allcodes"></datalist>
 <section id="pStock" class="card" hidden>
   <div class="bar">
-    <input id="q" list="allcodes" type="search" placeholder="Tìm theo mã hoặc tên… (vd: 0433, J379)" autocomplete="off"><div class="hist" id="sh1"></div>
+    <input id="q" type="search" placeholder="Tìm theo mã hoặc tên… (vd: 0433, J379)" autocomplete="off"><div class="hist" id="sh1"></div>
   </div>
   <div class="seg" id="sf"><button type="button" data-sf="all" aria-selected="true">Tất cả</button><button type="button" data-sf="low" id="sfLow">Sắp hết hàng</button></div>
   <div class="cats" id="scat" style="margin-bottom:8px"></div><div class="cats" id="sbr" style="margin-bottom:12px"></div>
@@ -216,7 +218,7 @@ input.code{font-size:15px;font-weight:700}
 </section>
 <section id="pLog" class="card" hidden>
   <div class="seg" id="lseg" role="tablist"><button type="button" data-lt="in">Nhập hàng</button><button type="button" data-lt="out" aria-selected="true">Xuất hàng</button></div>
-  <div class="bar"><input id="q2" list="allcodes" type="search" placeholder="Tìm mã, tên hàng, tên khách…" autocomplete="off"><div class="hist" id="sh2"></div></div>
+  <div class="bar"><input id="q2" type="search" placeholder="Tìm mã, tên hàng, tên khách…" autocomplete="off"><div class="hist" id="sh2"></div></div>
   <div class="bar"><div style="flex:1 1 140px"><label for="lm">Tháng</label><input id="lm" type="month"></div>
     <div style="flex:1 1 140px"><label for="ld">Hoặc đúng ngày</label><input id="ld" type="date"></div>
     <button type="button" class="ghost" id="lclr" style="align-self:flex-end">Xoá lọc</button></div>
@@ -521,13 +523,13 @@ function drawForm(){S.catNeed=false;S.pay='ok';
     </div></div>
   <form class="f" id="frm" autocomplete="off">
     <div class="full"><label>Danh mục ${out?'xuất':'nhập'}</label><div class="cats" id="fcat">${CATS.map(([c,n])=>`<button type="button" class="cat c${c}" data-cat="${c}" aria-pressed="${c===S.cat}">${n}</button>`).join('')}</div></div>
-    <div class="full"><label for="fc">Mã hàng</label><input id="fc" class="code" list="codes" required placeholder="vd: 0 433 172 299"><datalist id="codes">${codeOpts()}</datalist></div>
+    <div class="full"><label for="fc">Mã hàng</label><input id="fc" class="code" required placeholder="vd: 0 433 172 299"><datalist id="codes">${codeOpts()}</datalist></div>
     <div class="full pc" id="pc" hidden></div><div class="full have" id="have"></div>
     <div><label for="fn">Tên hàng</label><input id="fn" placeholder="vd: Béc phun"></div>
     <div><label for="fb">Hãng</label><input id="fb" placeholder="Bosch / Denso / Delphi"></div><div class="full bchips" id="fbc"></div>
     <div><label for="fq">Số lượng ${out?'xuất':'nhập'}</label><input id="fq" type="number" inputmode="numeric" min="0" step="1" value="0" required></div>
     <div><label for="fdt">Ngày ${out?'xuất':'nhập'} hàng</label><input id="fdt" type="date" value="${ymd(new Date())}" max="${ymd(new Date())}" required></div>
-    ${out?`<div class="full"><label for="fk">Tên khách hàng</label><input id="fk" list="custs" placeholder="vd: Anh Hùng – Garage Đức Phát" autocomplete="off"><datalist id="custs">${[...new Set(S.moves.filter(m=>m.cust).map(m=>m.cust))].slice(0,200).map(c=>`<option value="${esc(c)}">`).join('')}</datalist></div>`:''}
+    ${out?`<div class="full"><label for="fk">Tên khách hàng</label><input id="fk" placeholder="vd: Anh Hùng – Garage Đức Phát" autocomplete="off"><datalist id="custs">${[...new Set(S.moves.filter(m=>m.cust).map(m=>m.cust))].slice(0,200).map(c=>`<option value="${esc(c)}">`).join('')}</datalist></div>`:''}
     ${out?'':'<div><label for="fp">Giá nhập 1 cái (RMB ¥)</label><input id="fp" inputmode="decimal" placeholder="0"></div><div><label for="frt">Tỷ giá ngày nhập: 1 ¥ = ? VND</label><input id="frt" class="vnd" inputmode="numeric" placeholder="vd: 3.969" value="'+(lastRate()?fmt(lastRate()):'')+'" data-auto="1"><div id="brt" class="sub"></div></div>'}
     <div${out?'':' class="full"'}><label for="fs">Giá bán cho khách 1 cái (VND)</label><input id="fs" class="vnd" inputmode="numeric" placeholder="${out?'0':'Không bắt buộc'}"></div>
     ${out?`<div><label>Thanh toán</label><div class="seg" id="fpay" style="margin:0"><button type="button" data-pay="ok" aria-selected="true">Đã thanh toán</button><button type="button" data-pay="no" aria-selected="false">Nợ</button></div></div>
@@ -541,6 +543,7 @@ function drawForm(){S.catNeed=false;S.pay='ok';
   const rb=$('#rot');if(rb)rb.onclick=()=>{if(S.im&&!S.busy)recog(S.im,(S.rot+90)%360,true)};
   $('#chips').onclick=e=>{const b=e.target.closest('.chip');if(b)pick(S.cands[+b.dataset.i])};
   ['fc','fq','fp','fs'].forEach(id=>{const el=$('#'+id);if(el)el.addEventListener('input',live)});
+  attachSug($('#fc'),sugCodes);attachSug($('#fk'),sugCusts);
   $('#fc').addEventListener('input',()=>{if(S.catNeed){S.catNeed=false;setCat(S.cat)}});
   $('#fc').addEventListener('change',fillKnown);
   {const el=$('#fp');if(el)el.addEventListener('blur',()=>{el.value=numY(el.value)?fmtY(numY(el.value)):''})}
@@ -569,6 +572,7 @@ function autoCat(code){
   const t=kindOf(code);if(!t||kindOfCat(S.cat)===t)return;
   const [,o,n]=KIND[t],qo=(S.prods[b+'_'+o]||{}).qty||0,qn=(S.prods[b+'_'+n]||{}).qty||0;
   if(S.tab==='out'&&(qo>0)!==(qn>0)){setCat(qo>0?o:n);return}
+  {const eo=!!S.prods[b+'_'+o],en=!!S.prods[b+'_'+n];if(eo!==en){setCat(eo?o:n);return}}
   S.catNeed=true;document.querySelectorAll('#fcat [data-cat]').forEach(x=>x.setAttribute('aria-pressed','false'));
 }
 function drawPc(){
@@ -975,7 +979,7 @@ function quickOut(k){const p=S.prods[k];if(!p)return;const M=$('#menu');let pay=
   const custs=[...new Set(S.moves.filter(m=>m.cust).map(m=>m.cust.trim()))].slice(0,200);
   M.innerHTML=`<div class="mh"><b style="color:var(--out)">Xuất hàng</b><div class="code" style="font-size:18px;font-weight:700">${esc(p.code)}</div><div style="color:var(--mut)">${esc(catName(catOf(k)))}${p.name?' · '+esc(p.name):''} · đang còn <b>${fmt(p.qty)}</b> cái</div></div>
   <form class="db" id="xf"><div><label for="xq">Số lượng xuất</label><input id="xq" type="number" inputmode="numeric" min="1" max="${p.qty}" placeholder="0" style="font-size:22px;font-weight:800"></div>
-  <div><label for="xk">Tên khách hàng</label><input id="xk" list="xcusts" autocomplete="off"><datalist id="xcusts">${custs.map(c=>`<option value="${esc(c)}">`).join('')}</datalist></div>
+  <div><label for="xk">Tên khách hàng</label><input id="xk" autocomplete="off"><datalist id="xcusts">${custs.map(c=>`<option value="${esc(c)}">`).join('')}</datalist></div>
   <div><label for="xs">Giá bán 1 cái (VND)</label><input id="xs" class="vnd" inputmode="numeric" value="${p.sell?fmt(p.sell):''}" placeholder="0"></div>
   <div><label for="xd">Ngày xuất</label><input id="xd" type="date" value="${ymd(new Date())}" max="${ymd(new Date())}"></div>
   <div><label>Thanh toán</label><div class="seg" id="xpay" style="margin:0"><button type="button" data-pay="ok" aria-selected="true">Đã thanh toán</button><button type="button" data-pay="no" aria-selected="false">Nợ</button></div></div>
@@ -983,7 +987,7 @@ function quickOut(k){const p=S.prods[k];if(!p)return;const M=$('#menu');let pay=
   <div id="xsum" class="sub" style="font-size:15px"></div><div id="xerr" style="color:var(--out);font-weight:600"></div>
   <button class="go" style="background:var(--out)">Xuất khỏi kho</button><button type="button" class="ghost" data-m="x">Huỷ</button></form>`;
   const upd=()=>{const q=parseInt($('#xq').value)||0,s=num($('#xs').value),t=q*s;$('#xsum').innerHTML=t?`Thành tiền: ${fmt(s)} × ${q} = <b>${fmt(t)} VND</b>`+(pay==='no'?`<br><span class="debtv">Khách nợ: ${fmt(Math.max(0,t-num($('#xpre').value)))} VND</span>`:''):''};
-  ['xq','xs','xpre'].forEach(id=>$('#'+id).addEventListener('input',upd));
+  ['xq','xs','xpre'].forEach(id=>$('#'+id).addEventListener('input',upd));attachSug($('#xk'),sugCusts);
   $('#xpay').onclick=e=>{const b=e.target.closest('[data-pay]');if(!b)return;pay=b.dataset.pay;$('#xpay').querySelectorAll('button').forEach(x=>x.setAttribute('aria-selected',x===b));$('#xdebt').hidden=pay!=='no';upd()};
   M.onclick=e=>{const b=e.target.closest('[data-m]');if(b&&b.dataset.m==='x')M.close();else if(e.target===M)M.close()};
   $('#xf').onsubmit=async ev=>{ev.preventDefault();const q=parseInt($('#xq').value),s=num($('#xs').value),c=$('#xk').value.trim();
@@ -1186,9 +1190,9 @@ $('#custList').onclick=e=>{const li=e.target.closest('li[data-ck]');if(!li)retur
 /* ghi tổng số tiền khách còn nợ: nợ được gán vào các lần mua gần nhất */
 function renCust(ck){const c=custData()[ck];if(!c)return;const M=$('#menu');
   M.innerHTML=`<div class="mh"><b>Sửa tên khách</b><div style="color:var(--mut)">Đổi tên ở tất cả ${fmt(c.ms.length)} lần mua của khách này. Nếu gõ trùng tên khách khác, hai khách sẽ gộp làm một.</div></div>
-  <form class="db" id="rf"><div><label for="rn">Tên khách hàng</label><input id="rn" value="${esc(c.name)}" list="custs"></div><div id="rerr" style="color:var(--out);font-weight:600"></div>
+  <form class="db" id="rf"><div><label for="rn">Tên khách hàng</label><input id="rn" value="${esc(c.name)}"></div><div id="rerr" style="color:var(--out);font-weight:600"></div>
   <button class="go" style="background:var(--ink);color:var(--bg)">Lưu tên</button><button type="button" class="ghost" data-m="x">Huỷ</button></form>`;
-  setTimeout(()=>{try{$('#rn').focus()}catch(e){}},50);
+  attachSug($('#rn'),sugCusts);setTimeout(()=>{try{$('#rn').focus()}catch(e){}},50);
   $('#rf').onsubmit=ev=>{ev.preventDefault();const n=$('#rn').value.trim().replace(/\s+/g,' ');if(!n){$('#rerr').textContent='Nhập tên khách.';return}
     if(n!==c.name)saveMvs(c.ms.map(m=>Object.assign({},m,{cust:n})));toast('Đã đổi tên: '+n);M.close();
     if($('#dlg').open){$('#dlg').close();custDlg(ckey(n))}};
@@ -1313,6 +1317,26 @@ for(const id in HB){const inp=$('#'+id),box=$('#'+HB[id][0]);if(!inp||!box)conti
     inp.value=b.dataset.h;histAdd(b.dataset.h);HB[id][1]()}}
 /* mở một mã từ kết quả tìm -> nhớ mã đó */
 document.addEventListener('click',e=>{const li=e.target.closest('#list li[data-k],#logList li[data-k]');if(li&&S.prods[li.dataset.k]&&($('#q').value||$('#q2').value))histAdd(S.prods[li.dataset.k].code)},true);
+/* gợi ý ngay dưới ô nhập (thay cho danh sách của điện thoại vốn che bàn phím) */
+function sugCodes(q){const k=key(q),ql=String(q||'').trim().toLowerCase(),seen=new Set(),out=[];if(!k&&ql.length<2)return out;
+  for(const [pk,p] of Object.entries(S.prods)){const b=key(p.code);if(seen.has(b))continue;
+    if((k&&b.includes(k))||(ql.length>1&&(p.name||'').toLowerCase().includes(ql))){seen.add(b);out.push({v:p.code,t:p.code,s:[p.name,p.brand].filter(Boolean).join(' · ')})}
+    if(out.length>=6)break}
+  if(out.length===1&&key(out[0].v)===k)return [];return out}
+function sugCusts(q){const ql=String(q||'').trim().toLowerCase(),seen=new Set(),out=[];
+  for(const m of S.moves){if(!m.cust)continue;const c=m.cust.trim(),ck=ckey(c);if(seen.has(ck))continue;seen.add(ck);
+    if(!ql||ck.includes(ql))out.push({v:c,t:c,s:'',plain:1});if(out.length>=6)break}
+  if(out.length===1&&ckey(out[0].v)===ql)return [];return out}
+function attachSug(inp,src){if(!inp||inp.dataset.sug)return;inp.dataset.sug=1;inp.setAttribute('autocomplete','off');
+  const box=document.createElement('div');box.className='sug';box.hidden=true;inp.insertAdjacentElement('afterend',box);
+  const show=()=>{const it=src(inp.value);if(!it.length){box.hidden=true;box.innerHTML='';return}
+    box.innerHTML=it.map(x=>`<button type="button" data-v="${esc(x.v)}">${x.plain?esc(x.t):'<b>'+esc(x.t)+'</b>'}${x.s?'<small>'+esc(x.s)+'</small>':''}</button>`).join('');box.hidden=false};
+  inp.addEventListener('input',show);inp.addEventListener('focus',()=>{if(inp.value||src===sugCusts)show()});
+  inp.addEventListener('blur',()=>setTimeout(()=>{box.hidden=true},150));
+  box.addEventListener('mousedown',e=>e.preventDefault());
+  box.addEventListener('click',e=>{const b=e.target.closest('[data-v]');if(!b)return;e.stopPropagation();inp.value=b.dataset.v;box.hidden=true;
+    inp.dispatchEvent(new Event('input',{bubbles:true}));box.hidden=true;inp.dispatchEvent(new Event('change',{bubbles:true}));inp.blur()})}
+attachSug($('#q'),sugCodes);attachSug($('#q2'),sugCodes);
 function render(){try{drawHist()}catch(e){}{const a=$('#allcodes');if(a){const h=codeOpts();if(a.dataset.h!==String(h.length)+Object.keys(S.prods).length){a.innerHTML=h;a.dataset.h=String(h.length)+Object.keys(S.prods).length}}}try{monthNudge()}catch(e){}stats();drawStock();drawLog();drawCust();if(S.tab==='in'||S.tab==='out'){const dl=$('#codes');if(dl)dl.innerHTML=codeOpts();live()}}
 async function copyText(t){try{await navigator.clipboard.writeText(t);return true}catch(e){}
   const a=document.createElement('textarea');a.value=t;a.style.position='fixed';a.style.opacity='0';document.body.appendChild(a);a.select();
