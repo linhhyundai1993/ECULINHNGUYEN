@@ -1,4 +1,4 @@
-name: Diag rate
+name: Diag rules
 on:
   push:
     branches: [diag]
@@ -6,10 +6,14 @@ jobs:
   diag:
     runs-on: ubuntu-latest
     steps:
-      - name: Rates
+      - name: Rules
         run: |
-          D=$(TZ=Asia/Ho_Chi_Minh date +%F)
-          echo "== VCB JSON"; curl -s -m 20 -A "Mozilla/5.0 (Linux; Android 13)" "https://www.vietcombank.com.vn/api/exchangerates?date=$D" | head -c 1500; echo
-          echo "== VCB XML"; curl -s -m 20 -A "Mozilla/5.0 (Linux; Android 13)" "https://portal.vietcombank.com.vn/Usercontrols/TVPortal.TyGia/pXML.aspx" | grep -i -E "CNY|DateTime|Source" | head -5; echo
-          echo "== ER API"; curl -s -m 20 "https://open.er-api.com/v6/latest/CNY" | python3 -c "import sys,json;d=json.load(sys.stdin);print(d.get('result'),d.get('time_last_update_utc'),d.get('rates',{}).get('VND'))"
-          echo "== fawaz"; curl -s -m 20 "https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@latest/v1/currencies/cny.json" | python3 -c "import sys,json;d=json.load(sys.stdin);print(d.get('date'),d['cny'].get('vnd'))"
+          K=AIzaSyCmZ-QLJuU0p-z38ypGUlNs2aTgHci_8ak
+          DB=https://may-chu-kho-hang-default-rtdb.asia-southeast1.firebasedatabase.app
+          R=$(curl -s -X POST "https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=$K" -H 'Content-Type: application/json' -d '{"email":"claude-kt-quytac-xoa@example.com","password":"kiemtra123456","returnSecureToken":true}')
+          T=$(echo "$R" | python3 -c 'import sys,json;print(json.load(sys.stdin).get("idToken",""))')
+          U=$(echo "$R" | python3 -c 'import sys,json;print(json.load(sys.stdin).get("localId",""))')
+          echo "== members write (kho chung):"; curl -s -X PUT "$DB/kho/khongtontai0000000000000000000/members/$U.json?auth=$T" -d 'true'; echo
+          echo "== users write:"; curl -s -X PUT "$DB/users/$U/shop.json?auth=$T" -d '"x"'; echo
+          curl -s -X DELETE "$DB/users/$U.json?auth=$T" >/dev/null; curl -s -X DELETE "$DB/kho/khongtontai0000000000000000000/members/$U.json?auth=$T" >/dev/null
+          curl -s -X POST "https://identitytoolkit.googleapis.com/v1/accounts:delete?key=$K" -H 'Content-Type: application/json' -d "{\"idToken\":\"$T\"}" >/dev/null; echo "da xoa tk thu"
