@@ -47,6 +47,14 @@ public class MainActivity extends Activity {
     static final int REQ_CAMERA = 8;
     private PermissionRequest pendingPerm;
     private TextRecognizer recognizer;
+    /** true khi app còn đang chạy (kể cả chạy ngầm); mất khi app bị tắt hẳn */
+    static boolean alive = false;
+
+    /** Trang web hỏi: app vừa được mở lại sau khi tắt hẳn? (để tự đăng xuất) */
+    public class AppBridge {
+        @JavascriptInterface
+        public boolean coldStart() { boolean c = !alive; alive = true; return c; }
+    }
 
     /** Cầu nối cho trang web gọi Google ML Kit đọc chữ (nhanh, chạy trên máy, không cần mạng). */
     public class OcrBridge {
@@ -178,6 +186,7 @@ public class MainActivity extends Activity {
         web.addJavascriptInterface(new OcrBridge(), "NativeOcr");
         web.addJavascriptInterface(new FileBridge(), "NativeFile");
         web.addJavascriptInterface(new HttpBridge(), "NativeHttp");
+        web.addJavascriptInterface(new AppBridge(), "NativeApp");
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
@@ -275,6 +284,12 @@ public class MainActivity extends Activity {
             else pendingPerm.deny();
             pendingPerm = null;
         }
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (isFinishing()) alive = false; // thoát hẳn bằng nút Quay lại
+        super.onDestroy();
     }
 
     @Override

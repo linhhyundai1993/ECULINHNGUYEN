@@ -1026,7 +1026,7 @@ async function doAuth(kind,e,p,errEl){e=String(e||'').trim();errEl.textContent='
   try{const j=await authCall(kind,e,p);if(!CL.on){const cur=LS.get('kho.v1');if(cur&&cur.prods&&Object.keys(cur.prods).length)LS.set('kho.v1.pre',cur)}
     Object.assign(CL,{on:true,uid:j.localId,shop:'',email:j.email||e,id:j.idToken,refresh:j.refreshToken,exp:Date.now()+(+j.expiresIn||3600)*1000,
       R:LS.get('kho.cache.'+j.localId)||{prods:{},moves:{}},out:LS.get('kho.out.'+j.localId)||[],err:false});saveSess();
-    await startCloud(true);errEl.textContent='';setStatus();toast(kind==='signUp'?'Đã tạo tài khoản':'Đã đăng nhập');
+    LS.set('kho.lastEmail',CL.email);await startCloud(true);errEl.textContent='';setStatus();toast(kind==='signUp'?'Đã tạo tài khoản':'Đã đăng nhập');
     if(kind==='signUp'||(!Object.keys(S.prods).length&&CL.shop===CL.uid))setTimeout(()=>{modeEl.click();setTimeout(()=>{const jj=$('#jc');if(jj){jj.scrollIntoView({block:'center'});jj.focus()}},150)},400);
     return true}catch(err){if(CL.on&&!CL.shop){CL.on=false;saveSess()}setStatus();errEl.textContent=err.message||'Lỗi';return false}}
 {const busy=v=>document.querySelectorAll('#gf button').forEach(b=>b.disabled=v);
@@ -1035,7 +1035,12 @@ async function doAuth(kind,e,p,errEl){e=String(e||'').trim();errEl.textContent='
   $('#gfp').onclick=async()=>{const e=$('#ge').value.trim();if(!e){$('#gerr').textContent='Nhập Gmail trước, rồi bấm Quên mật khẩu.';return}
     try{const r=await fetch(FB.auth+'sendOobCode?key='+FB.key,{method:'POST',headers:{'Content-Type':'application/json','X-Firebase-Locale':'vi'},body:JSON.stringify({requestType:'PASSWORD_RESET',email:e})});
       $('#gerr').textContent=r.ok?'Đã gửi thư đặt lại mật khẩu tới '+e+'. Mở Gmail (cả mục Thư rác) để đặt mật khẩu mới.':'Không gửi được, kiểm tra lại Gmail.'}catch(err){$('#gerr').textContent='Không có mạng.'}}}
-loadLocal().then(()=>{const ss=LS.get('kho.auth');
+/* tắt hẳn app rồi mở lại -> phải đăng nhập lại; chỉ chạy ngầm thì giữ đăng nhập */
+function coldStart(){try{if(window.NativeApp&&window.NativeApp.coldStart)return !!window.NativeApp.coldStart();
+  if(!sessionStorage.getItem('kho.alive')){sessionStorage.setItem('kho.alive','1');return true}return false}catch(e){return false}}
+loadLocal().then(()=>{let ss=LS.get('kho.auth');
+  const cold=coldStart();if(ss&&cold){LS.set('kho.auth',null);ss=null}
+  {const le=LS.get('kho.lastEmail');if(le&&$('#ge')&&!$('#ge').value){$('#ge').value=le;setTimeout(()=>{try{$('#gp').focus()}catch(e){}},300)}}
   if(ss&&ss.uid&&ss.refresh){const sh=ss.shop||ss.uid;Object.assign(CL,{on:true,uid:ss.uid,shop:sh,email:ss.email||'',id:ss.id||'',refresh:ss.refresh,exp:+ss.exp||0,
       R:LS.get('kho.cache.'+sh),out:LS.get('kho.out.'+sh)||[]});
     if(CL.R){CL.R=normR(CL.R);startCloud(false)}else{CL.R={prods:{},moves:{}};startCloud(true).catch(()=>{CL.err=true;setStatus();setTimeout(()=>startCloud(true).catch(()=>{}),15000)})}}
