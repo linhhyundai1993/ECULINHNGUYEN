@@ -41,7 +41,7 @@ public class PhotoProvider extends ContentProvider {
 
     @Override public String getType(Uri uri) {
         File ex = exportFile(uri);
-        if (ex != null) return "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
+        if (ex != null) return ex.getName().endsWith(".json") ? "application/json" : "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
         return "image/jpeg";
     }
 

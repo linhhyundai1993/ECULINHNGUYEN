@@ -104,6 +104,49 @@ public class MainActivity extends Activity {
 
     /** Lưu file (Excel) vào thư mục Download và mở bảng chia sẻ (Zalo, Gmail, Drive...). */
     public class FileBridge {
+        /** lưu file vào bộ nhớ app + thư mục Download, không mở bảng chia sẻ */
+        @JavascriptInterface
+        public String keep(String name, String b64, String mime) {
+            try {
+                name = name.replaceAll("[^A-Za-z0-9._-]", "_");
+                byte[] data = Base64.decode(b64, Base64.DEFAULT);
+                File dir = new File(getCacheDir(), "export"); dir.mkdirs();
+                FileOutputStream o = new FileOutputStream(new File(dir, name)); o.write(data); o.close();
+                String saved = "";
+                if (Build.VERSION.SDK_INT >= 29) {
+                    try {
+                        ContentValues v = new ContentValues();
+                        v.put(MediaStore.MediaColumns.DISPLAY_NAME, name);
+                        v.put(MediaStore.MediaColumns.MIME_TYPE, mime);
+                        v.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS);
+                        Uri u = getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, v);
+                        if (u != null) { OutputStream os = getContentResolver().openOutputStream(u); os.write(data); os.close(); saved = "Download/" + name; }
+                    } catch (Exception e) { }
+                }
+                return saved.isEmpty() ? name : saved;
+            } catch (Exception e) { return "ERR:" + e.getMessage(); }
+        }
+        /** mở email gửi tới địa chỉ cho sẵn, đính kèm các file đã lưu bằng keep() */
+        @JavascriptInterface
+        public void mailFiles(final String to, final String subject, final String body, String names) {
+            final java.util.ArrayList<Uri> us = new java.util.ArrayList<>();
+            for (String n : names.split("\\|")) { n = n.replaceAll("[^A-Za-z0-9._-]", "_"); if (!n.isEmpty()) us.add(Uri.parse("content://" + PhotoProvider.AUTHORITY + "/export/" + n)); }
+            runOnUiThread(() -> {
+                try {
+                    Intent it = new Intent(us.size() > 1 ? Intent.ACTION_SEND_MULTIPLE : Intent.ACTION_SEND);
+                    it.setType("message/rfc822");
+                    it.putExtra(Intent.EXTRA_EMAIL, new String[]{ to });
+                    it.putExtra(Intent.EXTRA_SUBJECT, subject);
+                    it.putExtra(Intent.EXTRA_TEXT, body);
+                    if (us.size() > 1) it.putParcelableArrayListExtra(Intent.EXTRA_STREAM, us); else if (us.size() == 1) it.putExtra(Intent.EXTRA_STREAM, us.get(0));
+                    if (!us.isEmpty()) { ClipData cd = ClipData.newRawUri("file", us.get(0)); for (int i = 1; i < us.size(); i++) cd.addItem(new ClipData.Item(us.get(i))); it.setClipData(cd); }
+                    it.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                    startActivity(Intent.createChooser(it, "Gửi sao lưu qua email"));
+                } catch (Exception e) {
+                    android.widget.Toast.makeText(MainActivity.this, "Không mở được ứng dụng email", android.widget.Toast.LENGTH_LONG).show();
+                }
+            });
+        }
         @JavascriptInterface
         public String save(String name, String b64, final String mime) {
             try {

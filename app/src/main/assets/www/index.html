@@ -30,6 +30,7 @@ button{cursor:pointer}:focus-visible{outline:3px solid var(--in);outline-offset:
 </head>
 <body>
 <style>
+#offB{margin:10px 0 0;background:#fff3e0;border:1.5px solid #e65100;color:#bf360c;border-radius:12px;padding:10px 12px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:14px;font-weight:600}#offB[hidden]{display:none}#offB b{color:#e65100}#offB button{border:0;border-radius:10px;min-height:38px;padding:0 12px;font-weight:800;background:#e65100;color:#fff}#offB button.g{background:#fff;color:#e65100;border:1.5px solid #e65100}
 #sync{position:fixed;inset:0;z-index:39;background:#0b1a2bdd;display:grid;place-items:center;padding:20px;backdrop-filter:blur(3px)}#sync[hidden]{display:none}
 #sync .sybox{background:var(--card);color:var(--ink);border-radius:18px;padding:22px 20px;max-width:420px;width:100%;display:flex;flex-direction:column;gap:12px;box-sizing:border-box;box-shadow:0 10px 40px #0008;text-align:center}
 #sync .sybox>*{width:100%;margin:0;box-sizing:border-box;position:static}#sync .sybox>.spin{width:42px;margin:0 auto}#sync h2{margin:0;font-size:21px}#sync .why{color:var(--mut);font-size:14px}#sync .acc{background:var(--bg);border-radius:10px;padding:8px;font-weight:700;overflow-wrap:anywhere}
@@ -41,7 +42,7 @@ button{cursor:pointer}:focus-visible{outline:3px solid var(--in);outline-offset:
 #gate .gfoot{color:var(--mut);font-size:14px}
 </style>
 <div id="sync" hidden><div class="sybox"><div class="spin" id="syS"></div><h2 id="syT">Đang đồng bộ…</h2><div class="why" id="syW"></div><div class="acc" id="syA"></div>
-  <button type="button" class="go" id="syR" style="background:var(--in)">Tiếp tục đồng bộ</button><button type="button" class="ghost" id="syM">Gửi email báo lỗi</button><button type="button" class="ghost" id="syB">Quay về màn hình đăng nhập</button></div></div>
+  <button type="button" class="go" id="syR" style="background:var(--in)">Tiếp tục đồng bộ</button><button type="button" class="go" id="syO" style="background:#e65100">Dùng OFFLINE (đồng bộ sau)</button><button type="button" class="ghost" id="syM">Gửi sao lưu + báo lỗi qua email</button><button type="button" class="ghost" id="syB">Quay về màn hình đăng nhập</button><div class="why" id="syK"></div></div></div>
 <div id="gate">
   <div class="gbox">
     <h1>Kho phụ tùng</h1>
@@ -143,6 +144,7 @@ dialog{border-radius:18px;box-shadow:0 10px 40px #0006}
   <button type="button" class="mode" id="mode">Đang kết nối…</button>
   <div class="gsw"><input id="gs" type="search" placeholder="Tìm toàn bộ: mã hàng, tên, khách, ngày…" autocomplete="off" enterkeyhint="search"><div id="gsr" hidden></div></div>
 </header>
+<div id="offB" hidden></div>
 <div class="stats">
   <button type="button" class="st" id="stA"><b id="stSku">0</b><span>mã hàng ›</span></button>
   <button type="button" class="st" id="stB"><b id="stQty">0</b><span>cái trong kho ›</span></button>
@@ -529,15 +531,50 @@ const netWhy=e=>!navigator.onLine?'Điện thoại đang mất mạng (Wi-Fi / 4
 const SG={first:true,bad:0,shown:false,notified:false};
 function syncOk(){return CL.on&&navigator.onLine&&CL.live&&!CL.err}
 function syncGate(){const Y=$('#sync');if(!Y)return;if(!CL.on){Y.hidden=true;SG.shown=false;SG.bad=0;return}
-  if(syncOk()){if(SG.shown&&!SG.first)toast('Đã đồng bộ lại với máy chủ');Y.hidden=true;SG.shown=false;SG.first=false;SG.bad=0;SG.notified=false;return}
+  if(syncOk()){if(SG.offline){SG.offline=false;notify('Đã đồng bộ lại','Có kết nối máy chủ, đã gửi các thay đổi làm lúc OFFLINE.');toast('Đã có kết nối, đồng bộ lại các thay đổi OFFLINE')}else if(SG.shown&&!SG.first)toast('Đã đồng bộ lại với máy chủ');
+    Y.hidden=true;SG.shown=false;SG.first=false;SG.bad=0;SG.notified=false;SG.retry=0;drawOff();return}
+  if(SG.offline){Y.hidden=true;drawOff();return}
   if(!SG.bad)SG.bad=Date.now();const waited=Date.now()-SG.bad,fail=waited>(SG.first?15000:6000)||!navigator.onLine&&waited>2000;
   if(!SG.first&&!fail)return;/* mất kết nối thoáng qua: chưa chặn */
   SG.shown=true;document.querySelectorAll('dialog[open]').forEach(d=>{try{d.close()}catch(e){}});/* không để cửa sổ nào che nút */
-  Y.hidden=false;$('#syS').hidden=fail;$('#syT').textContent=fail?'Chưa đồng bộ được với máy chủ':'Đang đồng bộ dữ liệu…';
+  const rt=SG.retry&&Date.now()-SG.retry<16000;
+  Y.hidden=false;$('#syS').hidden=fail&&!rt;$('#syT').textContent=rt?'Đang kết nối lại máy chủ…':fail?'Chưa đồng bộ được với máy chủ':'Đang đồng bộ dữ liệu…';$('#syO').hidden=!fail;
+  {const lb=LS.get('kho.lastBackup');$('#syK').textContent=lb?'Bản sao lưu gần nhất: '+dmy(lb.t)+' '+new Date(lb.t).toTimeString().slice(0,5)+(lb.where?' · '+lb.where:''):''}
   $('#syW').textContent=fail?((CL.why||netWhy())+' Để tránh sai số tồn kho, tạm khoá nhập / xuất cho đến khi đồng bộ xong.'+(CL.out.length?' Còn '+CL.out.length+' thay đổi chưa gửi lên.':'')):'Đang tải danh sách hàng từ máy chủ, vui lòng chờ.';
-  $('#syA').textContent='Tài khoản: '+CL.email;$('#syM').hidden=!fail;$('#syR').hidden=!fail;
-  if(fail&&!SG.notified){SG.notified=true;try{notify('Chưa đồng bộ với máy chủ',(CL.why||netWhy())+' · Tài khoản '+CL.email)}catch(e){}}}
-function syncRetry(){CL.gen=(CL.gen||0)+1;closeAllES();CL.flushing=false;CL.exp=0;CL.err=false;CL.live=false;SG.bad=Date.now();syncGate();toast('Đang kết nối lại máy chủ…');
+  $('#syA').textContent='Tài khoản: '+CL.email;$('#syM').hidden=!fail;$('#syR').hidden=!fail||rt;
+  if(fail&&!SG.notified){SG.notified=true;try{notify('Chưa đồng bộ với máy chủ',(CL.why||netWhy())+' · Tài khoản '+CL.email)}catch(e){}autoBackup()}}
+function drawOff(){const B=$('#offB');if(!B)return;if(!CL.on||!SG.offline){B.hidden=true;return}B.hidden=false;
+  const h=`<span style="flex:1 1 200px">⚠ Đang dùng <b>OFFLINE</b> – ${CL.out.length?'<b>'+CL.out.length+'</b> thay đổi chưa đồng bộ, ':''}sẽ tự gửi lên khi có kết nối.</span><button type="button" id="offR">Đồng bộ ngay</button><button type="button" class="g" id="offM">Gửi sao lưu</button>`;
+  if(B.dataset.h!==h){B.innerHTML=h;B.dataset.h=h;$('#offR').onclick=syncRetry;$('#offM').onclick=backupMail}}
+/* sao lưu toàn bộ dữ liệu ra file (.json để khôi phục + .xlsx để xem) */
+async function makeBackup(){const d=new Date(),tag=pad2(d.getDate())+'-'+pad2(d.getMonth()+1)+'-'+d.getFullYear()+'-'+pad2(d.getHours())+'h'+pad2(d.getMinutes());
+  const data={app:'kho-phu-tung',v:3,at:Date.now(),email:CL.email,shop:CL.shop||CL.uid,prods:S.prods,moves:S.moves,imgs:S.imgs||{},pending:CL.out};
+  const jn='Sao-luu-kho-'+tag+'.json',xn='Sao-luu-kho-'+tag+'.xlsx',jb=btoa(unescape(encodeURIComponent(JSON.stringify(data))));
+  let xb='';try{const X=await loadXlsx(),wb=X.utils.book_new(),C=custData();
+    const a1=[['SAO LƯU KHO – TỒN KHO'],['Tài khoản: '+CL.email+' · Ngày: '+dmy(d)+' '+d.toTimeString().slice(0,5)],[],['Mã hàng','Danh mục','Tên hàng','Hãng','Tồn kho (cái)','Giá nhập (¥)','Giá bán (VND)']].concat(Object.entries(S.prods).sort((x,y)=>x[1].code.localeCompare(y[1].code)).map(([k,p])=>[p.code,catName(catOf(k)),p.name||'',p.brand||'',p.qty||0,p.price||0,p.sell||0]));
+    X.utils.book_append_sheet(wb,X.utils.aoa_to_sheet(a1),'Tồn kho');
+    const a2=[['SAO LƯU KHO – LỊCH SỬ NHẬP XUẤT'],[],[],['Ngày','Loại','Mã hàng','Danh mục','Khách hàng','Số lượng','Giá nhập (¥)','Giá bán (VND)','Thành tiền (VND)','Đã trả (VND)','Còn nợ (VND)','Ghi chú']].concat(S.moves.map(m=>[dmy(m.ts),m.type==='in'?'Nhập':'Xuất',m.code,catName(catOf(m.key)),m.cust||'',m.qty,m.type==='in'?(m.price||0):'',m.type==='out'?(m.sell||0):'',m.type==='out'?totOf(m):'',m.type==='out'?paidOf(m):'',m.type==='out'?debtOf(m):'',m.note||'']));
+    X.utils.book_append_sheet(wb,X.utils.aoa_to_sheet(a2),'Lịch sử');
+    const a3=[['SAO LƯU KHO – CÔNG NỢ KHÁCH HÀNG'],[],[],['Khách hàng','Số lần mua','Tổng mua (VND)','Đã trả (VND)','Còn nợ (VND)','Nợ từ ngày']].concat(Object.values(C).sort((x,y)=>y.debt-x.debt).map(c=>[c.name,c.ms.length,c.tot,c.paid,c.debt,c.since?dmy(c.since):'']));
+    X.utils.book_append_sheet(wb,X.utils.aoa_to_sheet(a3),'Công nợ');for(const n of wb.SheetNames)prettify(X,wb.Sheets[n]);xb=X.write(wb,{bookType:'xlsx',type:'base64'})}catch(e){}
+  let where='';
+  if(window.NativeFile&&window.NativeFile.keep){where=String(window.NativeFile.keep(jn,jb,'application/json')||'');if(xb)window.NativeFile.keep(xn,xb,'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');where=where.replace(/\/[^/]*$/,'')}
+  else{const dl=(n,b,t)=>{const a=document.createElement('a');a.href='data:'+t+';base64,'+b;a.download=n;document.body.appendChild(a);a.click();a.remove()};dl(jn,jb,'application/json');if(xb)dl(xn,xb,'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');where='Tải về'}
+  LS.set('kho.lastBackup',{t:Date.now(),f:[jn,xn],where});return {jn,xn:xb?xn:'',where}}
+async function autoBackup(){const lb=LS.get('kho.lastBackup');if(lb&&Date.now()-lb.t<30*60000)return;try{const b=await makeBackup();notify('Đã tự lưu bản sao lưu','Không kết nối được máy chủ nên app đã lưu toàn bộ dữ liệu vào '+(b.where||'máy')+' ('+b.jn+'). Bấm "Gửi sao lưu" để gửi qua email.')}catch(e){}}
+function backupBody(){const d=new Date(),C=Object.values(custData()),td=C.reduce((s,c)=>s+c.debt,0);
+  return ['SAO LƯU DỮ LIỆU – APP KHO PHỤ TÙNG','','Tài khoản: '+CL.email,'Thời gian: '+dmy(d)+' '+d.toTimeString().slice(0,8),'Tình trạng máy chủ: '+(syncOk()?'đang đồng bộ tốt':(CL.why||netWhy())),'Thay đổi chưa gửi lên máy chủ: '+CL.out.length,
+   'Số mã hàng: '+Object.keys(S.prods).length+' · Tổng tồn: '+fmt(Object.values(S.prods).reduce((s,p)=>s+(p.qty||0),0))+' cái · Lượt nhập/xuất: '+S.moves.length,'Khách còn nợ: '+C.filter(c=>c.debt>0).length+' · Tổng nợ: '+fmt(td)+' VND','',
+   'FILE ĐÍNH KÈM','- .json: toàn bộ dữ liệu để khôi phục (mở app > Tồn kho > Sao lưu / Khôi phục > Chọn file sao lưu).','- .xlsx: xem tồn kho, lịch sử nhập xuất, công nợ bằng Excel.','',
+   'MÁY CHỦ ĐANG DÙNG','- Firebase Realtime Database – Singapore (asia-southeast1)','- Địa chỉ: '+FB.db,'- Mã kho: '+(CL.shop||CL.uid),'- Trang quản lý: https://console.firebase.google.com/project/may-chu-kho-hang/database','- Tình trạng dịch vụ Firebase: https://status.firebase.google.com','',
+   'CÁC LỰA CHỌN ĐẶT MÁY CHỦ DỰ PHÒNG','1. Firebase – Singapore (asia-southeast1): gần Việt Nam nhất, nhanh nhất (đang dùng).','2. Firebase – Bỉ (europe-west1): dùng khi khu vực Singapore gặp sự cố.','3. Firebase – Mỹ (us-central1): khu vực gốc của Firebase, rất ổn định.',
+   '4. Tạo dự án Firebase mới (tài khoản Google khác) rồi khôi phục file .json đính kèm vào đó.','5. Tạm dùng OFFLINE trên điện thoại, gửi file sao lưu như thư này mỗi ngày, đồng bộ lại khi máy chủ hoạt động.','',
+   'Muốn đổi sang máy chủ dự phòng: tạo Realtime Database ở khu vực đã chọn trong trang quản lý Firebase, dán lại Quy tắc bảo mật, rồi gửi địa chỉ máy chủ mới để cập nhật app.'].join('\n')}
+async function backupMail(){toast('Đang tạo bản sao lưu…');let b;try{b=await makeBackup()}catch(e){toast('Không tạo được bản sao lưu');return}
+  const sub='Sao lưu kho phụ tùng – '+CL.email+' – '+dmy(Date.now()),body=backupBody();
+  if(window.NativeFile&&window.NativeFile.mailFiles){window.NativeFile.mailFiles(CL.email,sub,body,[b.jn,b.xn].filter(Boolean).join('|'));return}
+  location.href='mailto:'+encodeURIComponent(CL.email)+'?subject='+encodeURIComponent(sub)+'&body='+encodeURIComponent(body+'\n\n(Đính kèm 2 file vừa tải về máy.)')}
+function syncRetry(){CL.gen=(CL.gen||0)+1;closeAllES();CL.flushing=false;CL.exp=0;CL.err=false;CL.live=false;CL.why='';SG.bad=Date.now();SG.retry=Date.now();syncGate();toast('Đang kết nối lại máy chủ…');setTimeout(()=>{SG.retry=0;syncGate()},16500);
   const go=()=>{try{flush()}catch(e){}try{listen()}catch(e){}};
   if(!Object.keys(CL.R.prods||{}).length&&!Object.keys(CL.R.moves||{}).length)startCloud(true).then(()=>{CL.why='';setStatus()}).catch(e=>{CL.err=true;CL.why=netWhy(e);setStatus();go()});else go()}
 function syncMail(){const d=new Date(),body='Báo lỗi đồng bộ – app Kho phụ tùng\n\nTài khoản: '+CL.email+'\nThời gian: '+dmy(d)+' '+d.toTimeString().slice(0,8)+'\nLỗi: '+(CL.why||netWhy())+'\nThay đổi chưa gửi: '+CL.out.length+'\nMạng: '+(navigator.onLine?'có':'không')+'\nMã kho: '+(CL.shop||CL.uid)+'\nThiết bị: '+navigator.userAgent;
@@ -578,8 +615,8 @@ setInterval(()=>{if(!CL.on||!navigator.onLine)return;if(CL.flushing&&Date.now()-
 function setStatus(){try{syncGate()}catch(e){}const G=document.getElementById('gate');if(G)G.hidden=!!CL.on;if(!modeEl)return;modeEl.classList.toggle('on',CL.on&&!CL.err);modeEl.classList.toggle('warn',CL.on&&CL.err);
   if(!CL.on){modeEl.innerHTML='<span class="sic no">✕</span>Chưa đăng nhập';return}
   const n=CL.out.length,ok=CL.live&&!CL.err&&navigator.onLine,ic=ok&&!n?'<span class="sic ok" title="Đã đồng bộ">✓</span>':(CL.err||!navigator.onLine)?'<span class="sic no" title="Chưa đồng bộ">✕</span>':'<span class="sic wait" title="Đang đồng bộ">…</span>';
-  modeEl.innerHTML=ic+esc(CL.email)+(n?' · chờ gửi '+n:'')}
-function logout(silent){SG.first=true;CL.gen=(CL.gen||0)+1;closeAllES();CL.flushing=false;CL.on=false;CL.shop='';CL.id='';CL.refresh='';CL.live=false;saveSess();setStatus();if(!silent)render()}
+  modeEl.innerHTML=(SG.offline&&!ok?'<span class="sic no">✕</span><b style="color:#ffcc80">OFFLINE</b> · ':ic)+esc(CL.email)+(n?' · chờ gửi '+n:'')}
+function logout(silent){SG.first=true;SG.offline=false;CL.gen=(CL.gen||0)+1;closeAllES();CL.flushing=false;CL.on=false;CL.shop='';CL.id='';CL.refresh='';CL.live=false;saveSess();setStatus();if(!silent)render()}
 
 async function commit(type,p){
   const k=p.k||pkey(p.code,p.cat!==undefined?p.cat:S.cat);if(!k)throw new Error('Chưa có mã hàng');
@@ -1608,17 +1645,20 @@ document.addEventListener('input',e=>{const el=e.target;if(!el.classList||!el.cl
 let tt;function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('on'),3200)}
 
 $('#bk').onclick=()=>{const D=$('#dlg');
-  D.innerHTML=`<div class="dh"><div><h2>Sao lưu / Khôi phục</h2><div style="color:var(--mut);font-size:14px">Dữ liệu chỉ nằm trên máy này. Nên sao lưu định kỳ: bấm Sao chép rồi dán vào Zalo, ghi chú hoặc email của bạn.</div></div><button class="x" data-a="close" aria-label="Đóng">×</button></div>
+  D.innerHTML=`<div class="dh"><div><h2>Sao lưu / Khôi phục</h2><div style="color:var(--mut);font-size:14px">Dữ liệu đã lưu trên máy chủ. Có thể tạo thêm file sao lưu gửi qua email, hoặc khôi phục từ file sao lưu.</div></div><button class="x" data-a="close" aria-label="Đóng">×</button></div>
   <div class="db"><button class="go" data-a="copy" style="background:var(--ink);color:var(--bg)">Sao chép dữ liệu sao lưu</button>
   <label for="rt">Khôi phục: dán dữ liệu đã sao lưu vào đây</label><textarea id="rt" rows="5" style="min-height:120px"></textarea>
+  <label class="ghost" for="rf2" style="display:grid;place-items:center;margin:0;font-weight:700">Chọn file sao lưu (.json)</label><input id="rf2" type="file" accept=".json,application/json" hidden>
+  <button class="ghost" data-a="mail">Tạo file sao lưu và gửi qua email</button>
   <button class="ghost del" data-a="restore">Khôi phục (ghi đè dữ liệu hiện tại)</button></div>`;
+  $('#rf2').onchange=ev=>{const f=ev.target.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{$('#rt').value=r.result;toast('Đã nạp file '+f.name+'. Bấm Khôi phục để ghi đè.')};r.readAsText(f)};
   D.onclick=async e=>{const a=e.target.closest('[data-a]');if(!a)return;
-    if(a.dataset.a==='close')D.close();
+    if(a.dataset.a==='close')D.close();if(a.dataset.a==='mail')backupMail();
     if(a.dataset.a==='copy'){toast(await copyText(JSON.stringify({app:'kho-phu-tung',v:2,at:Date.now(),cur:'RMB',prods:S.prods,moves:S.moves}))?'Đã sao chép dữ liệu sao lưu':'Không sao chép được')}
     if(a.dataset.a==='restore'){let d;try{d=JSON.parse($('#rt').value)}catch(err){toast('Dữ liệu dán vào không đúng');return}
       if(!d||typeof d.prods!=='object'){toast('Dữ liệu dán vào không đúng');return}
       if(!a.dataset.sure){a.dataset.sure=1;a.textContent='Bấm lần nữa để ghi đè';return}
-      if(CL.on){const ops=toOps(d,{prods:{},moves:{}},'r'+Date.now().toString(36));putMany([['',{prods:{},moves:{}}]].concat(ops))}else{S.prods=d.prods;S.moves=Array.isArray(d.moves)?d.moves:[];saveLocal();render()}toast('Đã khôi phục '+Object.keys(S.prods).length+' mã hàng');D.close()}};
+      if(CL.on){const ops=toOps(d,{prods:{},moves:{}},'r'+Date.now().toString(36));Object.entries((d&&d.imgs)||{}).forEach(([k,v])=>{if(typeof v==='string')ops.push(['imgs/'+k,v])});putMany([['',{prods:{},moves:{}}]].concat(ops))}else{S.prods=d.prods;S.moves=Array.isArray(d.moves)?d.moves:[];saveLocal();render()}toast('Đã khôi phục '+Object.keys(S.prods).length+' mã hàng');D.close()}};
   dlgShow('bk',null)
 };
 
@@ -1680,7 +1720,7 @@ async function doAuth(kind,e,p,errEl){e=String(e||'').trim();errEl.textContent='
     SG.first=true;SG.bad=0;await startCloud(true);errEl.textContent='';setStatus();toast(kind==='signUp'?'Đã tạo tài khoản':'Đã đăng nhập');
     if(kind==='signUp'||(!Object.keys(S.prods).length&&CL.shop===CL.uid))setTimeout(()=>{modeEl.click();setTimeout(()=>{const jj=$('#jc');if(jj){jj.scrollIntoView({block:'center'});jj.focus()}},150)},400);
     return true}catch(err){if(CL.on&&!CL.shop){CL.on=false;saveSess()}setStatus();errEl.textContent=err.message||'Lỗi';return false}}
-$('#syR').onclick=syncRetry;$('#syM').onclick=syncMail;$('#syB').onclick=()=>{logout();toast('Đã về màn hình đăng nhập. Đăng nhập lại để đồng bộ.')};
+$('#syR').onclick=syncRetry;$('#syM').onclick=backupMail;$('#syO').onclick=()=>{SG.offline=true;syncGate();setStatus();toast('Đang dùng OFFLINE. App tự đồng bộ khi có kết nối.')};$('#syB').onclick=()=>{logout();toast('Đã về màn hình đăng nhập. Đăng nhập lại để đồng bộ.')};
 {const busy=v=>document.querySelectorAll('#gf button').forEach(b=>b.disabled=v);
   $('#gf').onsubmit=async e=>{e.preventDefault();busy(true);await doAuth('signInWithPassword',$('#ge').value,$('#gp').value,$('#gerr'));busy(false)};
   $('#gup').onclick=async()=>{busy(true);await doAuth('signUp',$('#ge').value,$('#gp').value,$('#gerr'));busy(false)};
