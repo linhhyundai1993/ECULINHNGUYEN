@@ -76,6 +76,7 @@ h1{font-size:clamp(28px,6vw,40px);line-height:1.05;margin:0;font-weight:800}
 .cat.cKPM[aria-pressed=true],.cat.cBCM[aria-pressed=true],.cat.cECM[aria-pressed=true]{background:#0b7a3e;border-color:#0b7a3e;color:#fff}
 .ctag{display:inline-block;font-size:12px;font-weight:800;padding:1px 8px;border-radius:5px;margin:2px 0;color:#fff;background:#555}
 .ctag.cKPC,.ctag.cBCC,.ctag.cECC{background:#8a5a00}.ctag.cKPM,.ctag.cBCM,.ctag.cECM{background:#0b7a3e}
+.hist{display:flex;flex-wrap:wrap;gap:6px;width:100%;margin-top:6px}.hist:empty{display:none}.hist b{font-size:13px;color:var(--mut);width:100%}.hist button{border:1.5px solid var(--rule);background:var(--card);border-radius:8px;padding:4px 10px;min-height:36px;font:inherit;font-size:14px;font-weight:700;color:inherit}.hist button.x{color:var(--mut);font-weight:600}
 .qbtn{display:flex;gap:6px;justify-content:flex-end}.qbtn .qin{margin-top:6px}.qout{border-color:var(--out)!important;background:#fdecea!important;color:var(--out)!important}.qout:disabled{opacity:.4}
 .qin{display:block;margin-top:6px;min-height:36px;padding:0 10px;border-radius:8px;border:1.5px solid var(--in);background:var(--inbg);color:var(--in);font-weight:700;font-size:14px;white-space:nowrap}
 .seg button[data-lt=in][aria-selected=true]{background:var(--in);border-color:var(--in);color:#fff}.seg button[data-lt=out][aria-selected=true]{background:var(--out);border-color:var(--out);color:#fff}
@@ -191,9 +192,10 @@ input.code{font-size:15px;font-weight:700}
 .tag.in{background:var(--in)}.tag.out{background:var(--out)}
 .empty{padding:28px 8px;text-align:center;color:var(--mut)}
 </style>
+<datalist id="allcodes"></datalist>
 <section id="pStock" class="card" hidden>
   <div class="bar">
-    <input id="q" type="search" placeholder="Tìm theo mã hoặc tên… (vd: 0433, J379)" autocomplete="off">
+    <input id="q" list="allcodes" type="search" placeholder="Tìm theo mã hoặc tên… (vd: 0433, J379)" autocomplete="off"><div class="hist" id="sh1"></div>
   </div>
   <div class="seg" id="sf"><button type="button" data-sf="all" aria-selected="true">Tất cả</button><button type="button" data-sf="low" id="sfLow">Sắp hết hàng</button></div>
   <div class="cats" id="scat" style="margin-bottom:8px"></div><div class="cats" id="sbr" style="margin-bottom:12px"></div>
@@ -205,7 +207,7 @@ input.code{font-size:15px;font-weight:700}
   <ul class="rows" id="list"></ul>
 </section>
 <section id="pCust" class="card" hidden>
-  <div class="bar"><input id="q3" type="search" placeholder="Tìm tên khách, hoặc mã / tên hàng đã mua…" autocomplete="off"></div>
+  <div class="bar"><input id="q3" type="search" placeholder="Tìm tên khách, hoặc mã / tên hàng đã mua…" autocomplete="off"><div class="hist" id="sh3"></div></div>
   <div class="seg" id="cfs"><button type="button" data-cf="all" aria-selected="true">Tất cả khách</button><button type="button" data-cf="paid" id="cfPaid">Đã thanh toán</button><button type="button" data-cf="debt" id="cfDebt">Còn nợ</button></div>
   <div class="bar"><div style="flex:1 1 140px"><label for="cm">Mua trong tháng (để trống = mọi lúc)</label><input id="cm" type="month"></div>
     <button type="button" class="ghost" id="custX" style="align-self:flex-end">Excel từng khách</button></div>
@@ -214,7 +216,7 @@ input.code{font-size:15px;font-weight:700}
 </section>
 <section id="pLog" class="card" hidden>
   <div class="seg" id="lseg" role="tablist"><button type="button" data-lt="in">Nhập hàng</button><button type="button" data-lt="out" aria-selected="true">Xuất hàng</button></div>
-  <div class="bar"><input id="q2" type="search" placeholder="Tìm mã, tên hàng, tên khách…" autocomplete="off"></div>
+  <div class="bar"><input id="q2" list="allcodes" type="search" placeholder="Tìm mã, tên hàng, tên khách…" autocomplete="off"><div class="hist" id="sh2"></div></div>
   <div class="bar"><div style="flex:1 1 140px"><label for="lm">Tháng</label><input id="lm" type="month"></div>
     <div style="flex:1 1 140px"><label for="ld">Hoặc đúng ngày</label><input id="ld" type="date"></div>
     <button type="button" class="ghost" id="lclr" style="align-self:flex-end">Xoá lọc</button></div>
@@ -1298,7 +1300,20 @@ function setTab(t){
   if(t==='in'||t==='out'){S.cands=[];S.img=null;S.im=null;drawForm()}
 }
 document.querySelector('.tabs').onclick=e=>{const b=e.target.closest('button');if(b)setTab(b.dataset.t)};
-function render(){try{monthNudge()}catch(e){}stats();drawStock();drawLog();drawCust();if(S.tab==='in'||S.tab==='out'){const dl=$('#codes');if(dl)dl.innerHTML=codeOpts();live()}}
+/* mã đã tìm trước đó: hiện lại dưới thanh tìm kiếm */
+const HB={q:['sh1',drawStock],q2:['sh2',drawLog],q3:['sh3',drawCust]};
+function histGet(){try{return JSON.parse(localStorage.getItem('kho.hist')||'[]')}catch(e){return []}}
+function histAdd(v){v=String(v||'').trim();if(v.length<2)return;let h=histGet().filter(x=>x.toLowerCase()!==v.toLowerCase());h.unshift(v);h=h.slice(0,12);try{localStorage.setItem('kho.hist',JSON.stringify(h))}catch(e){}drawHist()}
+function drawHist(){const h=histGet();for(const id in HB){const el=$('#'+HB[id][0]);if(!el)continue;
+  el.innerHTML=h.length?'<b>Đã tìm trước đó:</b>'+h.map(x=>`<button type="button" data-h="${esc(x)}" class="code">${esc(x)}</button>`).join('')+'<button type="button" class="x" data-hclr="1">Xoá lịch sử tìm</button>':''}}
+for(const id in HB){const inp=$('#'+id),box=$('#'+HB[id][0]);if(!inp||!box)continue;
+  inp.addEventListener('change',()=>histAdd(inp.value));inp.addEventListener('keydown',e=>{if(e.key==='Enter'){histAdd(inp.value);inp.blur()}});
+  box.addEventListener('mousedown',e=>{if(e.target.closest('button'))e.preventDefault()});
+  box.onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.hclr){try{localStorage.removeItem('kho.hist')}catch(err){}drawHist();return}
+    inp.value=b.dataset.h;histAdd(b.dataset.h);HB[id][1]()}}
+/* mở một mã từ kết quả tìm -> nhớ mã đó */
+document.addEventListener('click',e=>{const li=e.target.closest('#list li[data-k],#logList li[data-k]');if(li&&S.prods[li.dataset.k]&&($('#q').value||$('#q2').value))histAdd(S.prods[li.dataset.k].code)},true);
+function render(){try{drawHist()}catch(e){}{const a=$('#allcodes');if(a){const h=codeOpts();if(a.dataset.h!==String(h.length)+Object.keys(S.prods).length){a.innerHTML=h;a.dataset.h=String(h.length)+Object.keys(S.prods).length}}}try{monthNudge()}catch(e){}stats();drawStock();drawLog();drawCust();if(S.tab==='in'||S.tab==='out'){const dl=$('#codes');if(dl)dl.innerHTML=codeOpts();live()}}
 async function copyText(t){try{await navigator.clipboard.writeText(t);return true}catch(e){}
   const a=document.createElement('textarea');a.value=t;a.style.position='fixed';a.style.opacity='0';document.body.appendChild(a);a.select();
   let ok=false;try{ok=document.execCommand('copy')}catch(e){}a.remove();return ok}
