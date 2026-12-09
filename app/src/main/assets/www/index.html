@@ -291,6 +291,13 @@ const LOW=8;
 const totOf=m=>(+m.qty||0)*(+m.sell||0);
 const paidOf=m=>m.paid>=0?Math.min(m.paid,totOf(m)):0;
 const debtOf=m=>m.type==='out'?Math.max(0,totOf(m)-(m.paid>=0?m.paid:0)):0;
+/* lịch sử trả tiền của một lần xuất: [{t: ngày trả, a: số tiền}] */
+const plOf=m=>m.pl&&m.pl.length?m.pl:(paidOf(m)>0?[{t:m.pts||m.ts,a:paidOf(m)}]:[]);
+function setPaid(m,np,ts){const old=paidOf(m);let pl=plOf(m).map(x=>({t:x.t,a:x.a}));np=Math.max(0,Math.min(np,totOf(m)));let d=np-old;
+  if(d>0)pl.push({t:ts||Date.now(),a:d});while(d<0&&pl.length){const l=pl[pl.length-1];if(l.a<=-d){d+=l.a;pl.pop()}else{l.a+=d;d=0}}
+  return Object.assign({},m,{paid:np,pl,pts:pl.length?pl[pl.length-1].t:0})}
+const payTxt=m=>plOf(m).map(x=>'trả '+fmt(x.a)+' ngày '+dmy(x.t)).join(', ');
+const lastPay=ms=>{let t=0;for(const m of ms)for(const x of plOf(m))if(x.t>t)t=x.t;return t};
 const ckey=c=>String(c||'').trim().toLowerCase().replace(/\s+/g,' ');
 /* hãng theo nhóm hàng */
 const BR_INJ=['Bosch','Denso','Delphi','Continental','Siemens VDO','Cummins','Caterpillar','Zexel','Stanadyne'];
@@ -391,11 +398,11 @@ function derive(){const q={},last={};
   for(const k in q)if(!P[k]){const m=last[k];P[k]={code:String(m.code||k),name:String(m.name||''),brand:'',price:0,sell:0,created:+m.ts||0,updated:+m.ts||0,qty:q[k]}}
   S.imgs=Object.assign({},CL.R.imgs||{});saveImgs();
   S.prods=P;S.moves=mv.filter(m=>m.type==='in'||m.type==='out').reverse().map(m=>({id:m.id,key:String(m.key),code:String(m.code||''),name:String(m.name||''),type:m.type,
-    qty:+m.qty||0,price:+m.price||0,sell:+m.sell||0,after:m.after,note:String(m.note||''),cust:String(m.cust||''),rate:+m.rate||0,ts:+m.ts||0,paid:m.paid===undefined?-1:+m.paid,pts:+m.pts||0}));
+    qty:+m.qty||0,price:+m.price||0,sell:+m.sell||0,after:m.after,note:String(m.note||''),cust:String(m.cust||''),rate:+m.rate||0,ts:+m.ts||0,paid:m.paid===undefined?-1:+m.paid,pts:+m.pts||0,pl:m.pl?Object.values(m.pl).filter(x=>x&&+x.a).map(x=>({t:+x.t||0,a:+x.a})):[]}));
   saveLocal();LS.set('kho.v1.from',CL.shop||CL.uid);render()}
 function putMany(ops){for(const [path,val] of ops){setPath(CL.R,path,val);CL.out.push({path,val})}saveCache();derive();flush()}
 const stripP=p=>({code:p.code,name:p.name||'',brand:p.brand||'',price:+p.price||0,sell:+p.sell||0,created:+p.created||Date.now(),updated:+p.updated||Date.now()});
-const stripM=m=>({key:m.key,code:m.code||'',name:m.name||'',type:m.type,qty:+m.qty||0,price:+m.price||0,sell:+m.sell||0,note:m.note||'',cust:m.cust||'',rate:+m.rate||0,ts:+m.ts||Date.now(),dev:m.dev||DEV,...(m.type==='out'&&m.paid!==undefined&&m.paid>=0?{paid:+m.paid,pts:+m.pts||0}:{})});
+const stripM=m=>({key:m.key,code:m.code||'',name:m.name||'',type:m.type,qty:+m.qty||0,price:+m.price||0,sell:+m.sell||0,note:m.note||'',cust:m.cust||'',rate:+m.rate||0,ts:+m.ts||Date.now(),dev:m.dev||DEV,...(m.type==='out'&&m.paid!==undefined&&m.paid>=0?{paid:+m.paid,pts:+m.pts||0,...(m.pl&&m.pl.length?{pl:m.pl.map(x=>({t:+x.t||0,a:+x.a||0}))}:{})}:{})});
 /* dữ liệu dạng cũ trên máy -> dạng tài khoản (thêm dòng điều chỉnh nếu số tồn khác tổng lịch sử) */
 function toOps(loc,remote,tag){const ops=[],sum={},lp=(loc&&loc.prods)||{},lm=(loc&&Array.isArray(loc.moves))?loc.moves:[];
   for(const m of lm){if(!m||!m.key||!m.id||(m.type!=='in'&&m.type!=='out'))continue;sum[m.key]=(sum[m.key]||0)+(m.type==='out'?-m.qty:m.qty);
@@ -475,7 +482,7 @@ async function commit(type,p){
     return {code:prod.code,qty:0,after,type}}
   const mv={id:now.toString(36)+Math.random().toString(36).slice(2,6),key:k,code:prod.code,name:prod.name,type,qty:p.qty,
     price:type==='in'?p.price:prod.price,sell:type==='out'?(p.sell||prod.sell||0):0,after,note:p.note||'',cust:type==='out'?(p.cust||''):'',rate:type==='in'?(+p.rate||0):0,ts:when};
-  if(type==='out'&&p.paid!==undefined){mv.paid=Math.max(0,+p.paid||0);mv.pts=mv.paid>0?when:0}
+  if(type==='out'&&p.paid!==undefined){mv.paid=Math.max(0,+p.paid||0);mv.pts=mv.paid>0?when:0;mv.pl=mv.paid>0?[{t:when,a:mv.paid}]:[]}
   if(type==='in'&&p.rate>0)LS.set('kho.lastRate',p.rate);
   if(CL.on)putMany([['prods/'+k,stripP(prod)],['moves/'+mv.id,stripM(mv)]]);
   else{S.prods[k]=prod;S.moves.unshift(mv);S.moves.sort((a,b)=>(b.ts||0)-(a.ts||0));saveLocal();render()}
@@ -854,7 +861,7 @@ function drawStock(){const L=lastInMap();{const n=Object.values(S.prods).filter(
     :`<li class="empty" style="display:block;cursor:default">${q?'Không tìm thấy mã “'+esc(q)+'”':'Kho đang trống. Vào tab Nhập hàng để thêm.'}</li>`;
 }
 function payTag(m){const d=debtOf(m);
-  return d?`<br><span class="paytag no">NỢ ${fmt(d)} VND</span> từ ngày ${esc(dmy(m.ts))}${paidOf(m)?' · đã trả '+fmt(paidOf(m)):''}`:`<span class="paytag ok">Đã thanh toán${m.pts&&dmy(m.pts)!==dmy(m.ts)?' '+esc(dmy(m.pts)):''}</span>`}
+  const pt=payTxt(m);return d?`<br><span class="paytag no">NỢ ${fmt(d)} VND</span> từ ngày ${esc(dmy(m.ts))}${pt?'<br><span style="color:#0b7a3e;font-weight:700">Đã '+esc(pt)+'</span>':''}`:`<span class="paytag ok">Đã thanh toán</span>${pt?'<br><span style="color:#0b7a3e;font-weight:700">'+esc(pt.charAt(0).toUpperCase()+pt.slice(1))+'</span>':''}`}
 function moveRow(m){return `<li data-k="${esc(m.key)}" data-mv="1" data-id="${esc(m.id||'')}"><div><div class="c code"><span class="tag ${m.type}">${m.type==='in'?'NHẬP':'XUẤT'}</span>${esc(m.code)}</div>${catTag(m.key)}<div class="n">${esc(tm(m.ts))}${m.cust?' · Khách: <b>'+esc(m.cust)+'</b>':''}${S.prods[m.key]&&S.prods[m.key].brand?' · '+esc(S.prods[m.key].brand):''}${m.note?' · '+esc(m.note):''}</div></div>
   <div class="q">${m.type==='in'?'+':'−'}${fmt(m.qty)}<small>còn ${fmt(m.after)}</small></div>
   ${m.type==='out'&&m.sell?`<div class="money">Bán ${fmt(m.sell)} × ${fmt(m.qty)} = <b>${fmt(m.sell*m.qty)} VND</b>${payTag(m)}</div>`:''}${m.type==='in'&&m.price?`<div class="money">Nhập ${fmtY(m.price)} ¥ × ${fmt(m.qty)} = <b>${fmtY(m.price*m.qty)} ¥</b>${m.rate?` · tỷ giá ${fmt(m.rate)} ≈ <b>${fmt(m.price*m.qty*m.rate)} VND</b>`:''}</div>`:''}</li>`}
@@ -1022,7 +1029,7 @@ function editMove(id){const m=S.moves.find(x=>x.id===id);if(!m)return;const p=S.
   <form class="db" id="mf"><div><label for="mq">Số lượng ${isIn?'nhập':'xuất'}</label><input id="mq" type="number" inputmode="numeric" min="0" value="${m.qty}"></div>
   <div><label for="md">Ngày ${isIn?'nhập':'xuất'}</label><input id="md" type="date" value="${ymd(new Date(m.ts))}" max="${ymd(new Date())}"></div>
   ${isIn?`<div><label for="mp">Giá nhập 1 cái (¥)</label><input id="mp" inputmode="decimal" value="${m.price?esc(fmtY(m.price)):''}"></div><div><label for="mr">Tỷ giá ngày nhập</label><input id="mr" class="vnd" inputmode="numeric" value="${m.rate?fmt(m.rate):''}"></div>`
-    :`<div><label for="ms2">Giá bán 1 cái (VND)</label><input id="ms2" class="vnd" inputmode="numeric" value="${m.sell?fmt(m.sell):''}"></div><div><label for="mk">Tên khách hàng</label><input id="mk" value="${esc(m.cust||'')}"></div><div><label for="mpd">Khách đã trả (VND)</label><div style="display:flex;gap:6px"><input id="mpd" class="vnd" inputmode="numeric" value="${fmt(paidOf(m))}"><button type="button" class="ghost" data-m="full" style="white-space:nowrap;padding:0 10px;flex:none">Trả đủ</button></div><div class="sub">${debtOf(m)?'Đang nợ '+fmt(debtOf(m))+' VND từ ngày '+esc(dmy(m.ts)):'Đã thanh toán đủ'}</div></div>`}
+    :`<div><label for="ms2">Giá bán 1 cái (VND)</label><input id="ms2" class="vnd" inputmode="numeric" value="${m.sell?fmt(m.sell):''}"></div><div><label for="mk">Tên khách hàng</label><input id="mk" value="${esc(m.cust||'')}"></div><div><label for="mpd">Khách đã trả (VND)</label><div style="display:flex;gap:6px"><input id="mpd" class="vnd" inputmode="numeric" value="${fmt(paidOf(m))}"><button type="button" class="ghost" data-m="full" style="white-space:nowrap;padding:0 10px;flex:none">Trả đủ</button></div><label for="mpdt" style="margin-top:6px">Ngày trả (khi đổi số tiền đã trả)</label><input id="mpdt" type="date" value="${ymd(new Date())}" max="${ymd(new Date())}"><div class="sub">${esc(payTxt(m)?'Đã '+payTxt(m):'Chưa trả lần nào')}</div><div class="sub">${debtOf(m)?'Đang nợ '+fmt(debtOf(m))+' VND từ ngày '+esc(dmy(m.ts)):'Đã thanh toán đủ'}</div></div>`}
   <div><label for="mn">Ghi chú</label><input id="mn" value="${esc(m.note||'')}"></div><div id="merr" style="color:var(--out);font-weight:600"></div>
   <button class="go" style="background:var(--in)">Lưu thay đổi</button><button type="button" class="ghost del" data-m="mdel">Xoá lần ${isIn?'nhập':'xuất'} này</button><button type="button" class="ghost" data-m="x">Huỷ</button></form>`;
   const sign=isIn?1:-1;
@@ -1035,7 +1042,7 @@ function editMove(id){const m=S.moves.find(x=>x.id===id);if(!m)return;const p=S.
     if(!(q>=0)||(!isIn&&q<1)){$('#merr').textContent='Số lượng không hợp lệ.';return}
     const t=new Date(m.ts),[y,mo,d]=($('#md').value||ymd(t)).split('-').map(Number),ts=new Date(y,mo-1,d,t.getHours(),t.getMinutes(),t.getSeconds()).getTime();
     const nm=Object.assign({},m,{qty:q,ts,note:$('#mn').value.trim()},isIn?{price:numY($('#mp').value),rate:num($('#mr').value)}:{sell:num($('#ms2').value),cust:$('#mk').value.trim()});
-    if(!isIn){const pd=Math.min(num($('#mpd').value),q*nm.sell);nm.paid=pd;if(pd!==paidOf(m))nm.pts=Date.now();if(pd<q*nm.sell&&!nm.cust){$('#merr').textContent='Còn nợ thì cần ghi tên khách hàng.';return}}
+    if(!isIn){const pd=Math.min(num($('#mpd').value),q*nm.sell);if(pd!==paidOf(m)){const t2=setPaid(Object.assign({},m,{qty:q,sell:nm.sell}),pd,tsFor($('#mpdt').value));nm.paid=t2.paid;nm.pl=t2.pl;nm.pts=t2.pts}else nm.paid=pd;if(pd<q*nm.sell&&!nm.cust){$('#merr').textContent='Còn nợ thì cần ghi tên khách hàng.';return}}
     try{const nq=p.qty+sign*(q-m.qty);apply(nm);toast('Đã sửa. Tồn kho '+m.code+': '+nq+' cái');M.close();if($('#dlg').open)dlgRefresh()}catch(err){$('#merr').textContent=err.message}};
   M.onclick=e=>{const b=e.target.closest('[data-m]');if(!b){if(e.target===M)M.close();return}
     if(b.dataset.m==='x')M.close();
@@ -1178,7 +1185,7 @@ function drawCust(){const L=$('#custList');if(!L)return;const C=custData(),q=$('
   $('#csum').innerHTML=`<span style="font-weight:800">TỔNG SỐ NỢ</span><span class="big debtv">${fmt(td)} VND</span><span style="color:var(--mut)">${fmt(nd.length)} khách còn nợ · ${fmt(rows.length)} khách trong danh sách${q?' · mua “'+esc(q)+'”':''} · tiền mua ${fmt(tb)} VND</span>`;
   L.innerHTML=rows.length?rows.map(([ck,c,hit])=>{const n=hit.reduce((s,m)=>s+m.qty,0),t=hit.reduce((s,m)=>s+totOf(m),0);
     return `<li data-ck="${esc(ck)}"><div style="min-width:0"><div class="c" style="font-size:18px;font-weight:800">${esc(c.name)}</div><div class="n">${fmt(hit.length)} lần mua · ${fmt(n)} cái · ${fmt(t)} VND${q&&!c.name.toLowerCase().includes(ql)?' (hàng “'+esc(q)+'”)':''}</div><div class="n" style="font-size:13px">Mua gần nhất ${esc(dmy(c.last))}${c.debt?' · <span class="debtv">nợ từ '+esc(dmy(c.since))+'</span>':''}</div></div>
-    <div class="cmoney"><div><span>Tổng mua</span><b>${fmt(c.tot)}</b></div><div><span>Đã trả</span><b style="color:#0b7a3e">${fmt(c.paid)}</b></div><div class="${c.debt?'dv':''}"><span>Còn nợ</span><b>${fmt(c.debt)}</b></div></div>
+    <div class="cmoney"><div><span>Tổng mua</span><b>${fmt(c.tot)}</b></div><div><span>Đã trả</span><b style="color:#0b7a3e">${fmt(c.paid)}</b>${lastPay(c.ms)?'<span>ngày '+esc(dmy(lastPay(c.ms)))+'</span>':''}</div><div class="${c.debt?'dv':''}"><span>Còn nợ</span><b>${fmt(c.debt)}</b></div></div>
     <div class="paybar"><button type="button" class="ok${c.debt?'':' on'}" data-cpay="ok">Đã thanh toán</button><button type="button" class="no${c.debt?' on':''}" data-cpay="no">${c.debt?'Còn nợ '+fmt(c.debt):'Còn nợ'}</button></div></li>`}).join('')
     :`<li class="empty" style="display:block;cursor:default">${S.moves.some(m=>m.type==='out'&&m.cust)?'Không có khách phù hợp.':'Chưa có khách hàng. Khi xuất hàng, ghi tên khách để theo dõi ở đây.'}</li>`}
 $('#q3').addEventListener('input',drawCust);$('#cm').addEventListener('change',drawCust);
@@ -1186,7 +1193,14 @@ $('#cfs').onclick=e=>{const b=e.target.closest('[data-cf]');if(b){CF=b.dataset.c
 $('#custList').onclick=e=>{const li=e.target.closest('li[data-ck]');if(!li)return;const b=e.target.closest('[data-cpay]');
   if(!b){custDlg(li.dataset.ck);return}const c=custData()[li.dataset.ck];if(!c)return;
   if(b.dataset.cpay==='no'){custDebtDlg(li.dataset.ck);return}
-  if(!c.debt)return;const now=Date.now();saveMvs(c.ms.filter(m=>debtOf(m)).map(m=>Object.assign({},m,{paid:totOf(m),pts:now})));toast(c.name+': đã thanh toán đủ')};
+  if(!c.debt)return;payAllDlg(c.name,c.ms.filter(m=>debtOf(m)))};
+function payAllDlg(name,ms){const M=$('#menu'),d=ms.reduce((s,m)=>s+debtOf(m),0);
+  M.innerHTML=`<div class="mh"><b>Đã thanh toán – ${esc(name)}</b><div>Khách trả nốt <b>${fmt(d)} VND</b></div></div>
+  <form class="db" id="paf"><div><label for="pad">Ngày khách trả</label><input id="pad" type="date" value="${ymd(new Date())}" max="${ymd(new Date())}"></div>
+  <button class="go" style="background:#0b7a3e">Xác nhận đã thanh toán</button><button type="button" class="ghost" data-m="x">Huỷ</button></form>`;
+  $('#paf').onsubmit=ev=>{ev.preventDefault();const ts=tsFor($('#pad').value);saveMvs(ms.map(m=>setPaid(m,totOf(m),ts)));toast(name+': đã thanh toán ngày '+dmy(ts));M.close();dlgRefresh()};
+  M.onclick=e=>{const b=e.target.closest('[data-m]');if(b&&b.dataset.m==='x')M.close();else if(e.target===M)M.close()};
+  try{M.showModal()}catch(e){M.setAttribute('open','')}}
 /* ghi tổng số tiền khách còn nợ: nợ được gán vào các lần mua gần nhất */
 function renCust(ck){const c=custData()[ck];if(!c)return;const M=$('#menu');
   M.innerHTML=`<div class="mh"><b>Sửa tên khách</b><div style="color:var(--mut)">Đổi tên ở tất cả ${fmt(c.ms.length)} lần mua của khách này. Nếu gõ trùng tên khách khác, hai khách sẽ gộp làm một.</div></div>
@@ -1202,14 +1216,15 @@ function custDebtDlg(ck){const c=custData()[ck];if(!c)return;const M=$('#menu'),
   M.innerHTML=`<div class="mh"><b>Còn nợ – ${esc(c.name)}</b><div style="color:var(--mut)">${fmt(c.ms.length)} lần mua · tổng tiền mua <b>${fmt(T)} VND</b></div></div>
   <form class="db" id="cdf"><div><label for="cdd">Số tiền khách còn nợ (VND)</label><input id="cdd" class="vnd" inputmode="numeric" value="${fmt(c.debt||T)}"></div>
   <div><label for="cdp">Khách đã thanh toán (VND)</label><input id="cdp" class="vnd" inputmode="numeric" value="${fmt(T-(c.debt||T))}"></div>
+  <div><label for="cdt">Ngày khách trả</label><input id="cdt" type="date" value="${ymd(new Date())}" max="${ymd(new Date())}"></div>
   <div class="sub">Gõ một ô, ô kia tự tính.</div><div id="cderr" style="color:var(--out);font-weight:600">${T?'':'Các lần mua chưa có giá bán. Mở khách này, chạm vào lần mua để nhập giá bán trước.'}</div>
   <button class="go" style="background:#c62828">Lưu số nợ</button><button type="button" class="ghost" data-m="x">Huỷ</button></form>`;
   setTimeout(()=>{try{$('#cdd').focus();$('#cdd').select()}catch(e){}},50);
   $('#cdd').addEventListener('input',()=>{$('#cdp').value=fmt(Math.max(0,T-num($('#cdd').value)))});
   $('#cdp').addEventListener('input',()=>{$('#cdd').value=fmt(Math.max(0,T-num($('#cdp').value)))});
   $('#cdf').onsubmit=ev=>{ev.preventDefault();if(!T)return;let d=num($('#cdd').value);if(d>T){$('#cderr').textContent='Số nợ lớn hơn tổng tiền mua ('+fmt(T)+' VND).';return}
-    const want=d,ops=[];for(const m of c.ms.slice().sort((a,b)=>b.ts-a.ts)){const t=totOf(m),dm=Math.min(t,d);d-=dm;
-      if(dm!==debtOf(m)||!(m.paid>=0))ops.push(Object.assign({},m,{paid:t-dm,pts:t-dm>0?(m.pts||m.ts):0}))}
+    const want=d,ops=[],pts=tsFor($('#cdt').value);for(const m of c.ms.slice().sort((a,b)=>b.ts-a.ts)){const t=totOf(m),dm=Math.min(t,d);d-=dm;
+      if(dm!==debtOf(m)||!(m.paid>=0))ops.push(setPaid(m,t-dm,pts))}
     if(ops.length)saveMvs(ops);toast(want?c.name+' còn nợ '+fmt(want)+' VND':c.name+': đã thanh toán đủ');M.close();if($('#dlg').open)dlgRefresh()};
   M.onclick=e=>{const b=e.target.closest('[data-m]');if(b&&b.dataset.m==='x')M.close();else if(e.target===M)M.close()};
   try{M.showModal()}catch(e){M.setAttribute('open','')}}
@@ -1219,13 +1234,13 @@ function custDlg(ck){const c=custData()[ck];const D=$('#dlg');if(!c){D.close();r
   const ms=c.ms.slice().sort((a,b)=>b.ts-a.ts);
   D.innerHTML=`<div class="dh"><div><h2>${esc(c.name)}</h2><div style="color:var(--mut);font-size:14px">${fmt(ms.length)} lần mua · tổng ${fmt(c.tot)} VND · đã trả ${fmt(c.paid)} VND</div>
     <div style="font-size:20px;margin-top:4px">${c.debt?`<span class="debtv">Còn nợ ${fmt(c.debt)} VND</span> <span style="font-size:14px;color:var(--mut)">(nợ từ ngày ${esc(dmy(c.since))})</span>`:'<span class="paytag ok" style="margin:0">Đã thanh toán hết</span>'}</div></div><button class="x" data-a="close" aria-label="Đóng">×</button></div>
-  <div class="db"><div class="cmoney" style="margin:0"><div><span>Tổng mua (VND)</span><b>${fmt(c.tot)}</b></div><div><span>Đã trả (VND)</span><b style="color:#0b7a3e">${fmt(c.paid)}</b></div><div class="${c.debt?'dv':''}"><span>Còn nợ (VND)</span><b>${fmt(c.debt)}</b></div></div>
+  <div class="db"><div class="cmoney" style="margin:0"><div><span>Tổng mua (VND)</span><b>${fmt(c.tot)}</b></div><div><span>Đã trả (VND)</span><b style="color:#0b7a3e">${fmt(c.paid)}</b>${lastPay(c.ms)?'<span>lần cuối '+esc(dmy(lastPay(c.ms)))+'</span>':''}</div><div class="${c.debt?'dv':''}"><span>Còn nợ (VND)</span><b>${fmt(c.debt)}</b></div></div>
   <div class="acts">${c.debt?'<button class="go" data-a="pay" style="background:#0b7a3e">Thu nợ</button>':''}<button class="go" data-a="cdebt" style="background:#c62828">Ghi số còn nợ</button></div>
   <div class="acts"><button class="ghost" data-a="xls">Xuất Excel khách này</button><button class="ghost" data-a="ren">Sửa tên khách</button><button class="ghost del" data-a="cdel">Xoá khách</button></div>
   <ul class="rows">${ms.map(m=>{const d=debtOf(m),t=totOf(m);return moveRow(m).replace(/<\/li>$/,`<div class="paybar"><button type="button" class="ok${d?'':' on'}" data-a="pok" data-id="${esc(m.id)}">Đã thanh toán</button><button type="button" class="no${d?' on':''}" data-a="pno" data-id="${esc(m.id)}">${d?'Còn nợ '+fmt(d):'Còn nợ'}</button></div></li>`)}).join('')}</ul></div>`;
   D.onclick=e=>{const a=e.target.closest('[data-a]');if(!a){const li=e.target.closest('li[data-id]');if(li&&!LP.fired)editMove(li.dataset.id);return}
     if(a.dataset.a==='close')D.close();if(a.dataset.a==='pay')payDlg(ck);
-    if(a.dataset.a==='pok'){const m=S.moves.find(x=>x.id===a.dataset.id);if(m&&debtOf(m)){saveMvs([Object.assign({},m,{paid:totOf(m),pts:Date.now()})]);toast('Đã ghi: '+m.code+' đã thanh toán đủ');dlgRefresh()}}
+    if(a.dataset.a==='pok'){const m=S.moves.find(x=>x.id===a.dataset.id);if(m&&debtOf(m))payAllDlg((m.cust||'')+' · '+m.code,[m])}
     if(a.dataset.a==='pno')debtDlg(a.dataset.id);
     if(a.dataset.a==='cdebt')custDebtDlg(ck);
     if(a.dataset.a==='ren')renCust(ck);
@@ -1239,13 +1254,14 @@ function debtDlg(id){const m=S.moves.find(x=>x.id===id);if(!m)return;const t=tot
   M.innerHTML=`<div class="mh"><b>Ghi nợ – ${esc(m.cust||'')}</b><div class="code" style="color:var(--mut)">${esc(m.code)} · ${fmt(m.qty)} cái × ${fmt(m.sell)}</div><div>Thành tiền <b>${fmt(t)} VND</b> · mua ngày ${esc(dmy(m.ts))}</div></div>
   <form class="db" id="df"><div><label for="dpre">Khách thanh toán trước (VND)</label><input id="dpre" class="vnd" inputmode="numeric" value="${fmt(m.paid>=0&&debtOf(m)?paidOf(m):0)}"></div>
   <div><label for="ddebt">Số nợ còn lại (VND)</label><input id="ddebt" class="vnd" inputmode="numeric" value="${fmt(m.paid>=0&&debtOf(m)?debtOf(m):t)}"></div>
+  <div><label for="ddt">Ngày khách trả trước</label><input id="ddt" type="date" value="${ymd(new Date(plOf(m).length?plOf(m)[plOf(m).length-1].t:m.ts))}" max="${ymd(new Date())}"></div>
   <div class="sub">Gõ một ô, ô kia tự tính. Ngày nợ: ${esc(dmy(m.ts))}.</div><div id="derr" style="color:var(--out);font-weight:600"></div>
   <button class="go" style="background:#c62828">Lưu số nợ</button><button type="button" class="ghost" data-m="x">Huỷ</button></form>`;
   if(!t){$('#derr').textContent='Lần bán này chưa có giá bán. Chạm vào dòng đó để nhập giá bán trước.'}
   $('#dpre').addEventListener('input',()=>{$('#ddebt').value=fmt(Math.max(0,t-num($('#dpre').value)))});
   $('#ddebt').addEventListener('input',()=>{$('#dpre').value=fmt(Math.max(0,t-num($('#ddebt').value)))});
   $('#df').onsubmit=ev=>{ev.preventDefault();const d=num($('#ddebt').value);if(!t)return;if(d>t){$('#derr').textContent='Số nợ lớn hơn thành tiền ('+fmt(t)+' VND).';return}
-    saveMvs([Object.assign({},m,{paid:t-d,pts:t-d>0?(m.pts||m.ts):0})]);toast(d?(m.cust+' còn nợ '+fmt(d)+' VND'):'Đã thanh toán đủ');M.close();dlgRefresh()};
+    saveMvs([setPaid(m,t-d,tsFor($('#ddt').value))]);toast(d?(m.cust+' còn nợ '+fmt(d)+' VND'):'Đã thanh toán đủ');M.close();dlgRefresh()};
   M.onclick=e=>{const b=e.target.closest('[data-m]');if(b&&b.dataset.m==='x')M.close();else if(e.target===M)M.close()};
   try{M.showModal()}catch(e){M.setAttribute('open','')}}
 function payDlg(ck){const c=custData()[ck];if(!c)return;const M=$('#menu');
@@ -1256,7 +1272,7 @@ function payDlg(ck){const c=custData()[ck];if(!c)return;const M=$('#menu');
   <button class="go" style="background:#0b7a3e">Xác nhận đã thu</button><button type="button" class="ghost" data-m="x">Huỷ</button></form>`;
   $('#pf').onsubmit=ev=>{ev.preventDefault();let a=num($('#pa').value);if(!(a>0)){$('#perr').textContent='Nhập số tiền.';return}if(a>c.debt){$('#perr').textContent='Lớn hơn số nợ ('+fmt(c.debt)+' VND).';return}
     const ts=tsFor($('#pdt').value),got=a,ops=[];
-    for(const m of c.ms.filter(m=>debtOf(m)>0).sort((x,y)=>x.ts-y.ts)){if(a<=0)break;const d=debtOf(m),use=Math.min(d,a);a-=use;ops.push(Object.assign({},m,{paid:paidOf(m)+use,pts:ts}))}
+    for(const m of c.ms.filter(m=>debtOf(m)>0).sort((x,y)=>x.ts-y.ts)){if(a<=0)break;const d=debtOf(m),use=Math.min(d,a);a-=use;ops.push(setPaid(m,paidOf(m)+use,ts))}
     saveMvs(ops);
     toast('Đã thu '+fmt(got)+' VND của '+c.name);M.close();dlgRefresh()};
   M.onclick=e=>{const b=e.target.closest('[data-m]');if(b&&b.dataset.m==='x')M.close();else if(e.target===M)M.close()};
@@ -1279,13 +1295,13 @@ async function custBook(ym,only){const X=await loadXlsx(),wb=X.utils.book_new(),
   for(const [ck,c] of list){const ms=c.ms.filter(m=>m.ts>=from&&m.ts<to).sort((a,b)=>a.ts-b.ts),old=c.ms.filter(m=>m.ts<from).reduce((s,m)=>s+debtOf(m),0);
     const t=ms.reduce((s,m)=>s+totOf(m),0),pd=ms.reduce((s,m)=>s+paidOf(m),0),dd=ms.reduce((s,m)=>s+debtOf(m),0);
     sumRows.push([c.name,ms.length,ms.reduce((s,m)=>s+m.qty,0),t,pd,dd,old,c.debt,c.since?dmy(c.since):'']);
-    const a=[['BẢNG KÊ HÀNG XUẤT CHO KHÁCH: '+c.name],['Kỳ: '+lbl+' · Ngày in: '+dmy(Date.now())],[],['STT','Ngày xuất','Giờ','Mã hàng','Tên hàng','Danh mục','Hãng','Số lượng (cái)','Giá bán 1 cái (VND)','Thành tiền (VND)','Đã trả (VND)','Còn nợ (VND)','Tình trạng','Ghi chú']]
-      .concat(ms.map((m,i)=>{const d=debtOf(m),pr=S.prods[m.key]||{};return [i+1,dmy(m.ts),new Date(m.ts).toTimeString().slice(0,5),m.code,m.name||pr.name||'',catName(catOf(m.key)),pr.brand||'',m.qty,m.sell||0,totOf(m),paidOf(m),d,d?'Nợ từ '+dmy(m.ts):('Đã thanh toán'+(m.pts?' '+dmy(m.pts):'')),m.note||'']}));
+    const a=[['BẢNG KÊ HÀNG XUẤT CHO KHÁCH: '+c.name],['Kỳ: '+lbl+' · Ngày in: '+dmy(Date.now())],[],['STT','Ngày xuất','Giờ','Mã hàng','Tên hàng','Danh mục','Hãng','Số lượng (cái)','Giá bán 1 cái (VND)','Thành tiền (VND)','Đã trả (VND)','Còn nợ (VND)','Tình trạng','Ngày trả tiền','Ghi chú']]
+      .concat(ms.map((m,i)=>{const d=debtOf(m),pr=S.prods[m.key]||{};return [i+1,dmy(m.ts),new Date(m.ts).toTimeString().slice(0,5),m.code,m.name||pr.name||'',catName(catOf(m.key)),pr.brand||'',m.qty,m.sell||0,totOf(m),paidOf(m),d,d?'Nợ từ '+dmy(m.ts):'Đã thanh toán',plOf(m).map(x=>dmy(x.t)+': '+fmt(x.a)).join('; '),m.note||'']}));
     if(!ms.length)a.push(['','(Không có lần xuất nào trong '+lbl+')']);
     a.push([],['','TỔNG TRONG KỲ','','','','','',ms.reduce((s,m)=>s+m.qty,0),'',t,pd,dd]);
     if(ym)a.push(['','Nợ các tháng trước','','','','','','','','','',old]);
     a.push(['','TỔNG NỢ HIỆN TẠI','','','','','','','','','',c.debt,c.since?'Nợ từ '+dmy(c.since):'']);
-    const w=X.utils.aoa_to_sheet(a);w['!cols']=[{wch:5},{wch:11},{wch:6},{wch:18},{wch:22},{wch:14},{wch:12},{wch:10},{wch:15},{wch:16},{wch:14},{wch:14},{wch:22},{wch:18}];
+    const w=X.utils.aoa_to_sheet(a);w['!cols']=[{wch:5},{wch:11},{wch:6},{wch:18},{wch:22},{wch:14},{wch:12},{wch:10},{wch:15},{wch:16},{wch:14},{wch:14},{wch:16},{wch:30},{wch:18}];
     moneyFmt(X,w,[8,9,10,11],4);
     let nm=c.name.replace(/[\[\]:*?\/\\]/g,' ').trim().slice(0,28)||'Khach',i=2;while(used.has(nm.toLowerCase()))nm=nm.slice(0,26)+' '+(i++);used.add(nm.toLowerCase());
     if(!only&&used.size===1){/* trang tổng hợp đứng đầu, thêm sau khi xong */}
