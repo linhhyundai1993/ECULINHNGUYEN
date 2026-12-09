@@ -87,6 +87,16 @@ h1{font-size:clamp(28px,6vw,40px);line-height:1.05;margin:0;font-weight:800}
 .hist{display:flex;flex-wrap:wrap;gap:6px;width:100%;margin-top:6px}.hist:empty{display:none}.hist b{font-size:13px;color:var(--mut);width:100%}.hist button{border:1.5px solid var(--rule);background:var(--card);border-radius:8px;padding:4px 10px;min-height:36px;font:inherit;font-size:14px;font-weight:700;color:inherit}.hist button.x{color:var(--mut);font-weight:600}
 .sug{display:grid;gap:0;margin-top:4px;border:1.5px solid var(--ink);border-radius:10px;overflow:hidden;background:var(--card);width:100%}.sug[hidden]{display:none}
 .sug button{display:block;text-align:left;border:0;border-bottom:1px solid var(--rule);background:var(--card);padding:8px 12px;min-height:44px;font:inherit;color:inherit}.sug button:last-child{border-bottom:0}.sug button:active{background:var(--inbg)}.sug b{font-family:"Roboto Mono",ui-monospace,monospace;font-size:15px}.sug small{display:block;color:var(--mut);font-size:12px}
+.rows li.sr{display:block;padding:12px 10px;margin:8px 0;background:var(--card);border:1px solid var(--rule);border-radius:14px;box-shadow:0 1px 4px #0f3d6e10}
+.sr-top{display:flex;gap:10px;align-items:flex-start}.sr-top .thumb{width:58px;height:58px;flex:none}
+.sr-main{flex:1;min-width:0}.sr-code{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:18px;font-weight:800;letter-spacing:.01em}
+.sr-tags{display:flex;flex-wrap:wrap;gap:4px;margin:3px 0}.sr-tags .low,.sr-tags .ctag{margin:0}.sbrand{font-size:12px;font-weight:700;padding:1px 8px;border-radius:6px;background:var(--inbg);color:var(--in)}
+.sr-name{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sr-q{text-align:right;flex:none;line-height:1}.sr-q b{display:block;font-size:30px;font-weight:900;font-variant-numeric:tabular-nums}.sr-q small{font-size:12px;color:var(--mut)}.sr-q .lowq{color:var(--out)}
+.sr-bot{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:8px;padding-top:8px;border-top:1px dashed var(--rule)}.sr-pr{font-size:13px;line-height:1.35}
+.sr-bot .qbtn .qin{margin-top:0;min-height:40px;padding:0 12px}
+.rows li.sr.zero{opacity:.75}
+.rows .c.code{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .qbtn{display:flex;gap:6px;justify-content:flex-end}.qbtn .qin{margin-top:6px}.qout{border-color:var(--out)!important;background:#fdecea!important;color:var(--out)!important}.qout:disabled{opacity:.4}
 .qin{display:block;margin-top:6px;min-height:36px;padding:0 10px;border-radius:8px;border:1.5px solid var(--in);background:var(--inbg);color:var(--in);font-weight:700;font-size:14px;white-space:nowrap}
 .seg button[data-lt=in][aria-selected=true]{background:var(--in);border-color:var(--in);color:#fff}.seg button[data-lt=out][aria-selected=true]{background:var(--out);border-color:var(--out);color:#fff}
@@ -903,8 +913,7 @@ function drawStock(){const L=lastInMap();{const n=Object.values(S.prods).filter(
   {const bs={};for(const p of Object.values(S.prods)){const b=(p.brand||'').trim();if(b)bs[b]=(bs[b]||0)+1}const el=$('#sbr');
    if(el)el.innerHTML=Object.keys(bs).length?[['*','Mọi hãng']].concat(Object.keys(bs).sort().map(b=>[b,b+' ('+bs[b]+')'])).map(([b,n])=>`<button type="button" class="cat" data-sbr="${esc(b)}" aria-pressed="${SB===b}">${esc(n)}</button>`).join(''):''}
   const q=$('#q').value.trim(),ps=Object.entries(S.prods).filter(([k,p])=>match(p,q)&&(SF!=='low'||p.qty<LOW)&&(SC2==='*'||catOf(k)===SC2)&&(SB==='*'||(p.brand||'').trim()===SB)).sort((a,b)=>SF==='low'?a[1].qty-b[1].qty:a[1].code.localeCompare(b[1].code));
-  $('#list').innerHTML=ps.length?ps.map(([k,p])=>`<li data-k="${esc(k)}" class="${p.qty<=0?'zero':''}"><div class="prow">${imgTag(k)}<div style="min-width:0"><div class="c code">${esc(p.code)}</div>${catTag(k)}<div class="n">${p.qty<LOW?'<span class="low" style="margin:0 6px 0 0">Sắp hết</span>':''}${esc([p.brand,p.name].filter(Boolean).join(' · ')||'Chưa có tên')}</div><div class="n" style="font-size:13px">${lastInTxt(L,k)}</div></div></div>
-    <div class="q">${fmt(p.qty)}<small>${p.price?'nhập '+fmtY(p.price)+' ¥':'chưa có giá nhập'}</small><small>${p.sell?'bán '+fmt(p.sell)+' VND':'chưa có giá bán'}</small><span class="qbtn"><button type="button" class="qin" data-qin="${esc(k)}">+ Nhập</button><button type="button" class="qin qout" data-qout="${esc(k)}"${p.qty>0?'':' disabled'}>− Xuất</button></span></div></li>`).join('')
+  $('#list').innerHTML=ps.length?ps.map(([k,p])=>stockRow(k,p,L)).join('')
     :`<li class="empty" style="display:block;cursor:default">${q?'Không tìm thấy mã “'+esc(q)+'”':'Kho đang trống. Vào tab Nhập hàng để thêm.'}</li>`;
 }
 function payTag(m){const d=debtOf(m);
@@ -982,9 +991,17 @@ function openDetail(k){
   };
   dlgShow('d:'+k,()=>openDetail(k))
 }
+/* một dòng hàng trong Tồn kho: mã số một dòng, số tồn to bên phải, giá và nút ở hàng dưới */
+function stockRow(k,p,L,sr){return `<li data-k="${esc(k)}" class="sr${p.qty<=0?' zero':''}"${sr?` data-s="${esc((p.code+' '+k+' '+(p.name||'')+' '+(p.brand||'')).toLowerCase())}"`:''}>
+  <div class="sr-top">${imgTag(k)}<div class="sr-main"><div class="sr-code code">${esc(p.code)}</div>
+    <div class="sr-tags">${catTag(k)}${p.qty<LOW?'<span class="low">Sắp hết</span>':''}${p.brand?'<span class="sbrand">'+esc(p.brand)+'</span>':''}</div>
+    <div class="n sr-name">${esc(p.name||'Chưa có tên')}</div></div>
+    <div class="sr-q"><b class="${p.qty<LOW?'lowq':''}">${fmt(p.qty)}</b><small>cái</small></div></div>
+  <div class="sr-bot"><div class="n sr-pr">${p.price?'Nhập <b>'+fmtY(p.price)+' ¥</b>':'Chưa có giá nhập'}<br>${p.sell?'Bán <b>'+fmt(p.sell)+' VND</b>':'Chưa có giá bán'}<br><span style="font-size:12px">${lastInTxt(L,k)}</span></div>
+    <span class="qbtn"><button type="button" class="qin" data-qin="${esc(k)}">+ Nhập</button><button type="button" class="qin qout" data-qout="${esc(k)}"${p.qty>0?'':' disabled'}>− Xuất</button></span></div></li>`}
 function listDlg(title,ps,sub,reopen){const D=$('#dlg'),L=lastInMap();
   D.innerHTML=`<div class="dh"><div><h2>${esc(title)}</h2><div style="color:var(--mut);font-size:14px">${sub}</div></div><button class="x" data-a="close" aria-label="Đóng">×</button></div>
-  <div class="db"><input id="dq" type="search" placeholder="Tìm mã hoặc tên hàng…" autocomplete="off"><ul class="rows" id="dl">${ps.map(([k,p])=>`<li data-k="${esc(k)}" data-s="${esc((p.code+' '+k+' '+(p.name||'')+' '+(p.brand||'')).toLowerCase())}"><div class="prow">${imgTag(k)}<div style="min-width:0"><div class="c code">${esc(p.code)}</div>${catTag(k)}<div class="n">${p.qty<LOW?'<span class="low" style="margin:0 6px 0 0">Sắp hết</span>':''}${esc([p.brand,p.name].filter(Boolean).join(' · ')||'Chưa có tên')}</div><div class="n" style="font-size:13px">${lastInTxt(L,k)}</div></div></div><div class="q">${fmt(p.qty)}<small>cái</small><span class="qbtn"><button type="button" class="qin" data-qin="${esc(k)}">+ Nhập</button><button type="button" class="qin qout" data-qout="${esc(k)}"${p.qty>0?'':' disabled'}>− Xuất</button></span></div></li>`).join('')||'<li class="empty" style="display:block">Không có mã nào.</li>'}</ul></div>`;
+  <div class="db"><input id="dq" type="search" placeholder="Tìm mã hoặc tên hàng…" autocomplete="off"><ul class="rows" id="dl">${ps.map(([k,p])=>stockRow(k,p,L,true)).join('')||'<li class="empty" style="display:block">Không có mã nào.</li>'}</ul></div>`;
   D.onclick=e=>{const a=e.target.closest('[data-a]');if(a&&a.dataset.a==='close'){D.close();return}const li=e.target.closest('li[data-k]');if(li)openDetail(li.dataset.k)};
   $('#dq').oninput=()=>{const q=$('#dq').value.trim().toLowerCase(),qk=key(q).toLowerCase();D.querySelectorAll('#dl li[data-s]').forEach(li=>{const t=li.dataset.s;li.hidden=!!q&&!t.includes(q)&&!(qk&&t.replace(/[^a-z0-9]/g,'').includes(qk))})};
   dlgShow('l:'+title,reopen||null)}
