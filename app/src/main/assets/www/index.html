@@ -31,8 +31,8 @@ button{cursor:pointer}:focus-visible{outline:3px solid var(--in);outline-offset:
 <body>
 <style>
 #sync{position:fixed;inset:0;z-index:39;background:#0b1a2bdd;display:grid;place-items:center;padding:20px;backdrop-filter:blur(3px)}#sync[hidden]{display:none}
-#sync .box{background:var(--card);color:var(--ink);border-radius:18px;padding:22px 20px;max-width:420px;width:100%;display:grid;gap:12px;box-shadow:0 10px 40px #0008;text-align:center}
-#sync h2{margin:0;font-size:21px}#sync .why{color:var(--mut);font-size:14px}#sync .acc{background:var(--bg);border-radius:10px;padding:8px;font-weight:700;overflow-wrap:anywhere}
+#sync .sybox{background:var(--card);color:var(--ink);border-radius:18px;padding:22px 20px;max-width:420px;width:100%;display:flex;flex-direction:column;gap:12px;box-sizing:border-box;box-shadow:0 10px 40px #0008;text-align:center}
+#sync .sybox>*{width:100%;margin:0;box-sizing:border-box;position:static}#sync .sybox>.spin{width:42px;margin:0 auto}#sync h2{margin:0;font-size:21px}#sync .why{color:var(--mut);font-size:14px}#sync .acc{background:var(--bg);border-radius:10px;padding:8px;font-weight:700;overflow-wrap:anywhere}
 #sync .spin{width:42px;height:42px;margin:0 auto;border:5px solid var(--rule);border-top-color:var(--in);border-radius:50%;animation:sp 1s linear infinite}@keyframes sp{to{transform:rotate(360deg)}}
 #gate{position:fixed;inset:0;z-index:40;background:var(--bg);overflow:auto;padding:max(24px,env(safe-area-inset-top)) max(5vw,16px) 40px}
 #gate[hidden]{display:none}
@@ -40,7 +40,7 @@ button{cursor:pointer}:focus-visible{outline:3px solid var(--in);outline-offset:
 #gate h1{margin:24px 0 0}#gate .lead{color:var(--mut);margin:0}
 #gate .gfoot{color:var(--mut);font-size:14px}
 </style>
-<div id="sync" hidden><div class="box"><div class="spin" id="syS"></div><h2 id="syT">Đang đồng bộ…</h2><div class="why" id="syW"></div><div class="acc" id="syA"></div>
+<div id="sync" hidden><div class="sybox"><div class="spin" id="syS"></div><h2 id="syT">Đang đồng bộ…</h2><div class="why" id="syW"></div><div class="acc" id="syA"></div>
   <button type="button" class="go" id="syR" style="background:var(--in)">Tiếp tục đồng bộ</button><button type="button" class="ghost" id="syM">Gửi email báo lỗi</button><button type="button" class="ghost" id="syB">Quay về màn hình đăng nhập</button></div></div>
 <div id="gate">
   <div class="gbox">
