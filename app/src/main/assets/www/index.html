@@ -1107,7 +1107,36 @@ function addSellSheets(X,wb,outs,title){const A={};for(const x of outs){const a=
   const low=Object.values(S.prods).filter(p=>p.qty<LOW).sort((a,b)=>a.qty-b.qty);
   const w2=X.utils.aoa_to_sheet([['Mã hàng','Tên hàng','Hãng','Còn trong kho',`Cần nhập thêm (để đủ ${LOW})`,'Giá nhập gần nhất (¥)']].concat(low.map(p=>[p.code,p.name||'',p.brand||'',p.qty,LOW-p.qty,p.price||0])));
   w2['!cols']=[{wch:20},{wch:24},{wch:12},{wch:13},{wch:20},{wch:18}];X.utils.book_append_sheet(wb,w2,'Cần nhập thêm')}
-function saveXlsx(X,wb,name){const mime='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+/* trình bày file Excel: tiêu đề, khung kẻ, tiêu đề cột tô màu, số tiền căn phải có dấu chấm, dòng tổng in đậm */
+function prettify(X,w){if(!w||!w['!ref'])return;const r=X.utils.decode_range(w['!ref']),A=(R,C)=>X.utils.encode_cell({r:R,c:C});
+  const val=(R,C)=>{const c=w[A(R,C)];return c&&c.v!==undefined&&c.v!==''?c.v:null};
+  let H=-1;for(let R=r.s.r;R<=Math.min(r.e.r,8);R++){let n=0;for(let C=r.s.c;C<=r.e.c;C++)if(val(R,C)!==null)n++;if(n>=3){H=R;break}}
+  if(H<0)return;let last=r.e.c;while(last>0&&val(H,last)===null)last--;
+  const thin={style:'thin',color:{rgb:'9E9E9E'}},B={top:thin,bottom:thin,left:thin,right:thin},font='Arial';
+  const hd=[];for(let C=0;C<=last;C++)hd[C]=String(val(H,C)||'');
+  const money=C=>/VND|\(¥\)|giá|tiền|trả|nợ/i.test(hd[C])&&!/ngày|tình trạng/i.test(hd[C]),debtC=C=>/nợ/i.test(hd[C])&&!/ngày|tình trạng|từ/i.test(hd[C]);
+  const merges=w['!merges']=w['!merges']||[];
+  for(let R=0;R<H;R++){const c=w[A(R,0)];if(!c||c.v===undefined||c.v==='')continue;c.s={font:{name:font,bold:R===0,sz:R===0?15:11,color:{rgb:R===0?'0D47A1':'424242'}},alignment:{vertical:'center'}};merges.push({s:{r:R,c:0},e:{r:R,c:last}})}
+  w['!rows']=w['!rows']||[];w['!rows'][0]={hpt:26};w['!rows'][H]={hpt:48};
+  for(let C=0;C<=last;C++){const c=w[A(H,C)];if(c)c.s={font:{name:font,bold:true,color:{rgb:'FFFFFF'}},fill:{fgColor:{rgb:'1F4E79'}},alignment:{horizontal:'center',vertical:'center',wrapText:true},border:B}}
+  let end=H;for(let R=H+1;R<=r.e.r;R++){let any=false;for(let C=0;C<=last;C++)if(val(R,C)!==null)any=true;if(any)end=R}
+  const width=[];for(let C=0;C<=last;C++)width[C]=Math.min(14,Math.max(8,...hd[C].split(' ').map(x=>x.length+2)));
+  for(let R=H+1;R<=end;R++){let tot=false,lines=1;for(let C=0;C<=1;C++){const v=val(R,C);if(typeof v==='string'&&/^(tổng|nợ các)/i.test(v))tot=true}
+    let empty=true;for(let C=0;C<=last;C++)if(val(R,C)!==null)empty=false;if(empty)continue;
+    for(let C=0;C<=last;C++){const k=A(R,C);let c=w[k];if(!c){c=w[k]={t:'s',v:''}}
+      const isNum=c.t==='n',st={font:{name:font,bold:tot},border:B,alignment:{vertical:'top',horizontal:C===0&&/^stt$/i.test(hd[0])?'center':isNum?'right':'left',wrapText:true}};
+      if(isNum&&money(C)){c.z='#,##0'}
+      if(isNum&&debtC(C)&&c.v>0)st.font.color={rgb:'C62828'},st.font.bold=true;
+      if(tot)st.fill={fgColor:{rgb:'FFF2CC'}};else if((R-H)%2===0)st.fill={fgColor:{rgb:'F3F6FA'}};
+      if(typeof c.v==='string'&&/^đã thanh toán/i.test(c.v))st.font.color={rgb:'1B7A3E'},st.font.bold=true;
+      if(typeof c.v==='string'&&/^nợ từ/i.test(c.v))st.font.color={rgb:'C62828'},st.font.bold=true;
+      c.s=st;const txt=isNum&&money(C)?fmt(c.v):String(c.v);const ls=txt.split('\n');lines=Math.max(lines,ls.length);
+      if(!tot||C>1)width[C]=Math.max(width[C],Math.min(36,...[Math.max(...ls.map(x=>x.length))+2]))}
+    if(tot){let L=val(R,0)!==null?0:1,E=L+1;while(E<=last&&val(R,E)===null)E++;if(E-1>L)merges.push({s:{r:R,c:L},e:{r:R,c:E-1}})}
+    if(lines>1)w['!rows'][R]={hpt:15*lines+3}}
+  w['!cols']=width.map(x=>({wch:x}));
+  if(r.e.c>last){r.e.c=last;w['!ref']=X.utils.encode_range(r)}}
+function saveXlsx(X,wb,name){try{for(const n of wb.SheetNames)prettify(X,wb.Sheets[n])}catch(e){}const mime='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
   if(window.NativeFile){const r=String(window.NativeFile.save(name,X.write(wb,{bookType:'xlsx',type:'base64'}),mime)||'');
     if(r.startsWith('ERR')){toast('Không lưu được file: '+r.slice(4));return false}toast(r?'Đã lưu vào '+r+'. Chọn app để gửi file.':'Chọn app để gửi file Excel.')}
   else{/* iPhone: mở bảng chia sẻ để lưu vào Tệp hoặc gửi Zalo */
@@ -1318,7 +1347,7 @@ async function custBook(ym,only){const X=await loadXlsx(),wb=X.utils.book_new(),
     const t=ms.reduce((s,m)=>s+totOf(m),0),pd=ms.reduce((s,m)=>s+paidOf(m),0),dd=ms.reduce((s,m)=>s+debtOf(m),0);
     sumRows.push([c.name,ms.length,ms.reduce((s,m)=>s+m.qty,0),t,pd,dd,old,c.debt,c.since?dmy(c.since):'']);
     const a=[['BẢNG KÊ HÀNG XUẤT CHO KHÁCH: '+c.name],['Kỳ: '+lbl+' · Ngày in: '+dmy(Date.now())],[],['STT','Ngày xuất','Giờ','Mã hàng','Tên hàng','Danh mục','Hãng','Số lượng (cái)','Giá bán 1 cái (VND)','Thành tiền (VND)','Đã trả (VND)','Còn nợ (VND)','Tình trạng','Ngày trả tiền','Ghi chú']]
-      .concat(ms.map((m,i)=>{const d=debtOf(m),pr=S.prods[m.key]||{};return [i+1,dmy(m.ts),new Date(m.ts).toTimeString().slice(0,5),m.code,m.name||pr.name||'',catName(catOf(m.key)),pr.brand||'',m.qty,m.sell||0,totOf(m),paidOf(m),d,d?'Nợ từ '+dmy(m.ts):'Đã thanh toán',plOf(m).map(x=>dmy(x.t)+': '+fmt(x.a)).join('; '),m.note||'']}));
+      .concat(ms.map((m,i)=>{const d=debtOf(m),pr=S.prods[m.key]||{};return [i+1,dmy(m.ts),new Date(m.ts).toTimeString().slice(0,5),m.code,m.name||pr.name||'',catName(catOf(m.key)),pr.brand||'',m.qty,m.sell||0,totOf(m),paidOf(m),d,d?'Nợ từ '+dmy(m.ts):'Đã thanh toán',plOf(m).map(x=>dmy(x.t)+': '+fmt(x.a)).join('\n'),m.note||'']}));
     if(!ms.length)a.push(['','(Không có lần xuất nào trong '+lbl+')']);
     a.push([],['','TỔNG TRONG KỲ','','','','','',ms.reduce((s,m)=>s+m.qty,0),'',t,pd,dd]);
     if(ym)a.push(['','Nợ các tháng trước','','','','','','','','','',old]);
