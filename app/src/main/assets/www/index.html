@@ -130,8 +130,10 @@ h1{font-size:clamp(28px,6vw,40px);line-height:1.05;margin:0;font-weight:800}
 form.f{margin-top:12px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 14px}
 .full{grid-column:1/-1}
 label{display:block;font-size:14px;font-weight:600;margin-bottom:4px}
-input,select,textarea{width:100%;min-height:48px;padding:10px 12px;border:1.5px solid var(--rule);border-radius:10px;background:var(--bg)}
-input.code{font-size:18px;font-weight:700}
+input,select,textarea{width:100%;min-height:42px;padding:7px 10px;font-size:14px;border:1.5px solid var(--rule);border-radius:10px;background:var(--bg)}
+input.code{font-size:15px;font-weight:700}
+/* iPhone phóng to trang nếu chữ ô nhập nhỏ hơn 16px */
+@supports (-webkit-touch-callout:none){input,select,textarea,input.code{font-size:16px}}
 .pc{display:grid;grid-template-columns:1fr 1fr;gap:8px}.pc[hidden]{display:none}.pc p{grid-column:1/-1;margin:0;font-weight:700}
 .pc button{min-height:64px;border-radius:12px;border:2px solid var(--line,#ccc);background:var(--card,#fff);font:inherit;font-weight:800;font-size:17px;color:inherit;padding:6px}
 .pc button small{display:block;font-weight:600;font-size:13px;opacity:.75}
