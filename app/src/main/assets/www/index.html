@@ -1141,12 +1141,31 @@ function drawCust(){const L=$('#custList');if(!L)return;const C=custData(),q=$('
   const td=nd.reduce((s,[,c])=>s+c.debt,0),tb=rows.reduce((s,r)=>s+r[2].reduce((x,m)=>x+totOf(m),0),0);
   $('#csum').innerHTML=`<span>Tổng khách đang nợ</span><span class="big debtv">${fmt(td)} VND</span><span style="color:var(--mut)">${fmt(nd.length)} khách còn nợ · ${fmt(rows.length)} khách trong danh sách${q?' · mua “'+esc(q)+'”':''} · tiền mua ${fmt(tb)} VND</span>`;
   L.innerHTML=rows.length?rows.map(([ck,c,hit])=>{const n=hit.reduce((s,m)=>s+m.qty,0),t=hit.reduce((s,m)=>s+totOf(m),0);
-    return `<li data-ck="${esc(ck)}"><div style="min-width:0"><div class="c" style="font-size:18px;font-weight:800">${esc(c.name)}</div><div class="n">${fmt(hit.length)} lần mua · ${fmt(n)} cái · ${fmt(t)} VND${q&&!c.name.toLowerCase().includes(ql)?' (hàng “'+esc(q)+'”)':''}</div><div class="n" style="font-size:13px">Mua gần nhất ${esc(dmy(c.last))}</div></div>
-    <div class="q" style="text-align:right">${c.debt?`<span class="debtv" style="font-size:17px">Nợ ${fmt(c.debt)}</span><small>từ ${esc(dmy(c.since))}</small>`:'<span class="paytag ok" style="margin:0">Hết nợ</span>'}</div></li>`}).join('')
+    return `<li data-ck="${esc(ck)}"><div style="min-width:0"><div class="c" style="font-size:18px;font-weight:800">${esc(c.name)}</div><div class="n">${fmt(hit.length)} lần mua · ${fmt(n)} cái · ${fmt(t)} VND${q&&!c.name.toLowerCase().includes(ql)?' (hàng “'+esc(q)+'”)':''}</div><div class="n" style="font-size:13px">Mua gần nhất ${esc(dmy(c.last))}${c.debt?' · <span class="debtv">nợ từ '+esc(dmy(c.since))+'</span>':''}</div></div>
+    <div class="paybar"><button type="button" class="ok${c.debt?'':' on'}" data-cpay="ok">Đã thanh toán</button><button type="button" class="no${c.debt?' on':''}" data-cpay="no">${c.debt?'Còn nợ '+fmt(c.debt):'Còn nợ'}</button></div></li>`}).join('')
     :`<li class="empty" style="display:block;cursor:default">${S.moves.some(m=>m.type==='out'&&m.cust)?'Không có khách phù hợp.':'Chưa có khách hàng. Khi xuất hàng, ghi tên khách để theo dõi ở đây.'}</li>`}
 $('#q3').addEventListener('input',drawCust);$('#cm').addEventListener('change',drawCust);
 $('#cfs').onclick=e=>{const b=e.target.closest('[data-cf]');if(b){CF=b.dataset.cf;drawCust()}};
-$('#custList').onclick=e=>{const li=e.target.closest('li[data-ck]');if(li)custDlg(li.dataset.ck)};
+$('#custList').onclick=e=>{const li=e.target.closest('li[data-ck]');if(!li)return;const b=e.target.closest('[data-cpay]');
+  if(!b){custDlg(li.dataset.ck);return}const c=custData()[li.dataset.ck];if(!c)return;
+  if(b.dataset.cpay==='no'){custDebtDlg(li.dataset.ck);return}
+  if(!c.debt)return;const now=Date.now();saveMvs(c.ms.filter(m=>debtOf(m)).map(m=>Object.assign({},m,{paid:totOf(m),pts:now})));toast(c.name+': đã thanh toán đủ')};
+/* ghi tổng số tiền khách còn nợ: nợ được gán vào các lần mua gần nhất */
+function custDebtDlg(ck){const c=custData()[ck];if(!c)return;const M=$('#menu'),T=c.tot;
+  M.innerHTML=`<div class="mh"><b>Còn nợ – ${esc(c.name)}</b><div style="color:var(--mut)">${fmt(c.ms.length)} lần mua · tổng tiền mua <b>${fmt(T)} VND</b></div></div>
+  <form class="db" id="cdf"><div><label for="cdd">Số tiền khách còn nợ (VND)</label><input id="cdd" class="vnd" inputmode="numeric" value="${fmt(c.debt||T)}"></div>
+  <div><label for="cdp">Khách đã thanh toán (VND)</label><input id="cdp" class="vnd" inputmode="numeric" value="${fmt(T-(c.debt||T))}"></div>
+  <div class="sub">Gõ một ô, ô kia tự tính.</div><div id="cderr" style="color:var(--out);font-weight:600">${T?'':'Các lần mua chưa có giá bán. Mở khách này, chạm vào lần mua để nhập giá bán trước.'}</div>
+  <button class="go" style="background:#c62828">Lưu số nợ</button><button type="button" class="ghost" data-m="x">Huỷ</button></form>`;
+  setTimeout(()=>{try{$('#cdd').focus();$('#cdd').select()}catch(e){}},50);
+  $('#cdd').addEventListener('input',()=>{$('#cdp').value=fmt(Math.max(0,T-num($('#cdd').value)))});
+  $('#cdp').addEventListener('input',()=>{$('#cdd').value=fmt(Math.max(0,T-num($('#cdp').value)))});
+  $('#cdf').onsubmit=ev=>{ev.preventDefault();if(!T)return;let d=num($('#cdd').value);if(d>T){$('#cderr').textContent='Số nợ lớn hơn tổng tiền mua ('+fmt(T)+' VND).';return}
+    const want=d,ops=[];for(const m of c.ms.slice().sort((a,b)=>b.ts-a.ts)){const t=totOf(m),dm=Math.min(t,d);d-=dm;
+      if(dm!==debtOf(m)||!(m.paid>=0))ops.push(Object.assign({},m,{paid:t-dm,pts:t-dm>0?(m.pts||m.ts):0}))}
+    if(ops.length)saveMvs(ops);toast(want?c.name+' còn nợ '+fmt(want)+' VND':c.name+': đã thanh toán đủ');M.close();if($('#dlg').open)dlgRefresh()};
+  M.onclick=e=>{const b=e.target.closest('[data-m]');if(b&&b.dataset.m==='x')M.close();else if(e.target===M)M.close()};
+  try{M.showModal()}catch(e){M.setAttribute('open','')}}
 $('#custX').onclick=()=>custExportDlg('');
 function custDlg(ck){const c=custData()[ck];const D=$('#dlg');if(!c){D.close();return}
   const ms=c.ms.slice().sort((a,b)=>b.ts-a.ts);
