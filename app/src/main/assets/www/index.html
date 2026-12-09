@@ -1026,7 +1026,7 @@ function imgTag(k){const d=(S.imgs||{})[k];return d&&/^data:image\/(jpeg|png|web
 function lastInMap(){const L={};for(const m of S.moves)if(m.type==='in'&&!L[m.key])L[m.key]=m.ts;return L}
 const lastInTxt=(L,k)=>L[k]?'Nhập gần nhất: '+dmy(L[k]):'Chưa có lần nhập';
 let SF='all',SC2='*',SB='*',SS='code';
-function drawStock(){const L=lastInMap();{const n=Object.values(S.prods).filter(p=>p.qty<LOW).length,b=$('#sfLow');if(b)b.textContent='Sắp hết hàng ('+n+')';document.querySelectorAll('#sf button').forEach(x=>x.setAttribute('aria-selected',x.dataset.sf===SF))}
+function drawStock(){const L=lastInMap();{const n=Object.values(S.prods).filter(p=>p.qty<LOW).length,b=$('#sfLow');if(b)b.textContent='Sắp hết hàng ('+n+')';{const a=document.querySelector('#sf [data-sf=all]');if(a)a.textContent='Tất cả ('+Object.keys(S.prods).length+')'}document.querySelectorAll('#sf button').forEach(x=>x.setAttribute('aria-selected',x.dataset.sf===SF))}
   {const sc=$('#scat');if(sc)sc.innerHTML=[['*','Mọi danh mục']].concat(CATS).map(([c,n])=>{const cnt=c==='*'?Object.keys(S.prods).length:Object.keys(S.prods).filter(k=>catOf(k)===c).length;return `<button type="button" class="cat c${c==='*'?'':c}" data-scat="${c}" aria-pressed="${SC2===c}">${n} (${cnt})</button>`}).join('')}
   {const bs={};for(const p of Object.values(S.prods)){const b=(p.brand||'').trim();if(b)bs[b]=(bs[b]||0)+1}const el=$('#sbr');
    if(el)el.innerHTML=Object.keys(bs).length?[['*','Mọi hãng']].concat(Object.keys(bs).sort().map(b=>[b,b+' ('+bs[b]+')'])).map(([b,n])=>`<button type="button" class="cat" data-sbr="${esc(b)}" aria-pressed="${SB===b}">${esc(n)}</button>`).join(''):''}
@@ -1071,7 +1071,7 @@ function drawLog(){
 }
 $('#lseg').onclick=e=>{const b=e.target.closest('[data-lt]');if(b){LT=b.dataset.lt;drawLog()}};
 $('#ssort').onclick=e=>{const b=e.target.closest('[data-ss]');if(b){SS=b.dataset.ss;drawStock()}};
-$('#sf').onclick=e=>{const b=e.target.closest('[data-sf]');if(b){SF=b.dataset.sf;drawStock()}};
+$('#sf').onclick=e=>{const b=e.target.closest('[data-sf]');if(!b)return;SF=b.dataset.sf;if(SF==='all'){SC2='*';SB='*';$('#q').value='';toast('Đang hiện toàn bộ '+Object.keys(S.prods).length+' mã hàng')}drawStock()};
 $('#sbr').onclick=e=>{const b=e.target.closest('[data-sbr]');if(b){SB=b.dataset.sbr;drawStock()}};
 $('#scat').onclick=e=>{const b=e.target.closest('[data-scat]');if(b){SC2=b.dataset.scat;drawStock()}};
 $('#lm').addEventListener('change',()=>{$('#lm').dataset.v=$('#lm').value;$('#ld').value='';drawLog()});$('#ld').addEventListener('change',drawLog);
