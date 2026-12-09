@@ -77,6 +77,8 @@ h1{font-size:clamp(28px,6vw,40px);line-height:1.05;margin:0;font-weight:800}
 .seg button[data-sf=low][aria-selected=true]{background:var(--out);border-color:var(--out);color:#fff}
 .cats{display:flex;gap:6px;flex-wrap:wrap;padding-bottom:4px}.cats::-webkit-scrollbar{display:none}
 .cat{flex:none;min-height:42px;padding:0 12px;border-radius:21px;border:1.5px solid var(--rule);background:var(--card);font-weight:700;font-size:14px;white-space:nowrap}
+.cat.fc2{display:inline-flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.15;padding:5px 14px;min-height:50px;border-radius:14px}
+.cat.fc2 .cn{font-size:12px;font-weight:800;color:var(--in);font-variant-numeric:tabular-nums}.cat.fc2[aria-pressed=true] .cn{color:#ffd54f}
 .cat[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .cat.cKPC[aria-pressed=true],.cat.cBCC[aria-pressed=true],.cat.cECC[aria-pressed=true]{background:#8a5a00;border-color:#8a5a00;color:#fff}
 .cat.cKPM[aria-pressed=true],.cat.cBCM[aria-pressed=true],.cat.cECM[aria-pressed=true]{background:#0b7a3e;border-color:#0b7a3e;color:#fff}
@@ -305,6 +307,9 @@ const CATS=[['','Phụ tùng'],['KPC','Kim phun cũ'],['KPM','Kim phun mới'],[
 const catName=c=>(CATS.find(x=>x[0]===(c||''))||CATS[0])[1];
 const catOf=k=>String(k||'').split('_')[1]||'';
 const pkey=(code,cat)=>{const k=key(code);return k&&cat?k+'_'+cat:k};
+/* tổng số cái đang tồn và số mã của một danh mục, hiện trên nút danh mục */
+function catNum(c){let q=0,n=0;for(const [k,p] of Object.entries(S.prods||{}))if(catOf(k)===c){q+=p.qty||0;n++}return fmt(q)+' cái · '+fmt(n)+' mã'}
+function drawCatNums(){document.querySelectorAll('#fcat [data-cn]').forEach(e=>{const t=catNum(e.dataset.cn);if(e.textContent!==t)e.textContent=t})}
 const catTag=k=>catOf(k)?`<span class="ctag c${catOf(k)}">${esc(catName(catOf(k)))}</span>`:'';
 const LOW=8;
 /* công nợ: paid = số tiền khách đã trả cho lần xuất; -1 = dữ liệu cũ, coi như đã trả đủ */
@@ -571,7 +576,7 @@ function drawForm(){S.catNeed=false;S.pay='ok';
       <div class="chips" id="chips">${S.cands.map((c,i)=>`<button type="button" class="chip code" data-i="${i}">${esc(c.code)}<small>${esc([c.brand,c.name,c.qty?('SL nhãn: '+c.qty):''].filter(Boolean).join(' · '))}${c.known?' · đã có trong kho':''}</small></button>`).join('')}</div>
     </div></div>
   <form class="f" id="frm" autocomplete="off">
-    <div class="full"><label>Danh mục ${out?'xuất':'nhập'}</label><div class="cats" id="fcat">${CATS.map(([c,n])=>`<button type="button" class="cat c${c}" data-cat="${c}" aria-pressed="${c===S.cat}">${n}</button>`).join('')}</div></div>
+    <div class="full"><label>Danh mục ${out?'xuất':'nhập'}</label><div class="cats" id="fcat">${CATS.map(([c,n])=>`<button type="button" class="cat fc2 c${c}" data-cat="${c}" aria-pressed="${c===S.cat}"><span class="cn" data-cn="${c}">${catNum(c)}</span>${n}</button>`).join('')}</div></div>
     <div class="full"><label for="fc">Mã hàng</label><input id="fc" class="code" required placeholder="vd: 0 433 172 299"><datalist id="codes">${codeOpts()}</datalist></div>
     <div class="full pc" id="pc" hidden></div><div class="full have" id="have"></div>
     <div><label for="fn">Tên hàng</label><input id="fn" placeholder="vd: Béc phun"></div>
@@ -1488,7 +1493,7 @@ function monthDebtNotify(){if(!window.NativeNotify)return;const t=debtSummary();
   const pm=prevYM();if(t&&!LS.get('kho.mnote.'+pm)&&S.moves.length){LS.set('kho.mnote.'+pm,1);if(LS.get('kho.mnote.init'))notify('Hết tháng '+pm.split('-')[1]+'/'+pm.split('-')[0]+': khách cần thanh toán',t)}
   LS.set('kho.mnote.init',1)}
 setTimeout(()=>{try{window.NativeNotify&&window.NativeNotify.ask()}catch(e){}},2500);
-function render(){try{monthDebtNotify()}catch(e){}try{drawHist()}catch(e){}{const a=$('#allcodes');if(a){const h=codeOpts();if(a.dataset.h!==String(h.length)+Object.keys(S.prods).length){a.innerHTML=h;a.dataset.h=String(h.length)+Object.keys(S.prods).length}}}try{monthNudge()}catch(e){}stats();drawStock();drawLog();drawCust();if(S.tab==='in'||S.tab==='out'){const dl=$('#codes');if(dl)dl.innerHTML=codeOpts();live()}}
+function render(){try{drawCatNums()}catch(e){}try{monthDebtNotify()}catch(e){}try{drawHist()}catch(e){}{const a=$('#allcodes');if(a){const h=codeOpts();if(a.dataset.h!==String(h.length)+Object.keys(S.prods).length){a.innerHTML=h;a.dataset.h=String(h.length)+Object.keys(S.prods).length}}}try{monthNudge()}catch(e){}stats();drawStock();drawLog();drawCust();if(S.tab==='in'||S.tab==='out'){const dl=$('#codes');if(dl)dl.innerHTML=codeOpts();live()}}
 async function copyText(t){try{await navigator.clipboard.writeText(t);return true}catch(e){}
   const a=document.createElement('textarea');a.value=t;a.style.position='fixed';a.style.opacity='0';document.body.appendChild(a);a.select();
   let ok=false;try{ok=document.execCommand('copy')}catch(e){}a.remove();return ok}
