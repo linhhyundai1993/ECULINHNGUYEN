@@ -76,6 +76,7 @@ h1{font-size:clamp(28px,6vw,40px);line-height:1.05;margin:0;font-weight:800}
 .cat.cKPM[aria-pressed=true],.cat.cBCM[aria-pressed=true],.cat.cECM[aria-pressed=true]{background:#0b7a3e;border-color:#0b7a3e;color:#fff}
 .ctag{display:inline-block;font-size:12px;font-weight:800;padding:1px 8px;border-radius:5px;margin:2px 0;color:#fff;background:#555}
 .ctag.cKPC,.ctag.cBCC,.ctag.cECC{background:#8a5a00}.ctag.cKPM,.ctag.cBCM,.ctag.cECM{background:#0b7a3e}
+.qbtn{display:flex;gap:6px;justify-content:flex-end}.qbtn .qin{margin-top:6px}.qout{border-color:var(--out)!important;background:#fdecea!important;color:var(--out)!important}.qout:disabled{opacity:.4}
 .qin{display:block;margin-top:6px;min-height:36px;padding:0 10px;border-radius:8px;border:1.5px solid var(--in);background:var(--inbg);color:var(--in);font-weight:700;font-size:14px;white-space:nowrap}
 .seg button[data-lt=in][aria-selected=true]{background:var(--in);border-color:var(--in);color:#fff}.seg button[data-lt=out][aria-selected=true]{background:var(--out);border-color:var(--out);color:#fff}
 #lsum{flex-direction:column;align-items:flex-start;gap:2px}#lsum .big{font-size:clamp(24px,7vw,34px);font-weight:800;line-height:1.1;font-variant-numeric:tabular-nums}
@@ -843,7 +844,7 @@ function drawStock(){const L=lastInMap();{const n=Object.values(S.prods).filter(
    if(el)el.innerHTML=Object.keys(bs).length?[['*','Mọi hãng']].concat(Object.keys(bs).sort().map(b=>[b,b+' ('+bs[b]+')'])).map(([b,n])=>`<button type="button" class="cat" data-sbr="${esc(b)}" aria-pressed="${SB===b}">${esc(n)}</button>`).join(''):''}
   const q=$('#q').value.trim(),ps=Object.entries(S.prods).filter(([k,p])=>match(p,q)&&(SF!=='low'||p.qty<LOW)&&(SC2==='*'||catOf(k)===SC2)&&(SB==='*'||(p.brand||'').trim()===SB)).sort((a,b)=>SF==='low'?a[1].qty-b[1].qty:a[1].code.localeCompare(b[1].code));
   $('#list').innerHTML=ps.length?ps.map(([k,p])=>`<li data-k="${esc(k)}" class="${p.qty<=0?'zero':''}"><div class="prow">${imgTag(k)}<div style="min-width:0"><div class="c code">${esc(p.code)}</div>${catTag(k)}<div class="n">${p.qty<LOW?'<span class="low" style="margin:0 6px 0 0">Sắp hết</span>':''}${esc([p.brand,p.name].filter(Boolean).join(' · ')||'Chưa có tên')}</div><div class="n" style="font-size:13px">${lastInTxt(L,k)}</div></div></div>
-    <div class="q">${fmt(p.qty)}<small>${p.price?'nhập '+fmtY(p.price)+' ¥':'chưa có giá nhập'}</small><small>${p.sell?'bán '+fmt(p.sell)+' VND':'chưa có giá bán'}</small><button type="button" class="qin" data-qin="${esc(k)}">+ Nhập</button></div></li>`).join('')
+    <div class="q">${fmt(p.qty)}<small>${p.price?'nhập '+fmtY(p.price)+' ¥':'chưa có giá nhập'}</small><small>${p.sell?'bán '+fmt(p.sell)+' VND':'chưa có giá bán'}</small><span class="qbtn"><button type="button" class="qin" data-qin="${esc(k)}">+ Nhập</button><button type="button" class="qin qout" data-qout="${esc(k)}"${p.qty>0?'':' disabled'}>− Xuất</button></span></div></li>`).join('')
     :`<li class="empty" style="display:block;cursor:default">${q?'Không tìm thấy mã “'+esc(q)+'”':'Kho đang trống. Vào tab Nhập hàng để thêm.'}</li>`;
 }
 function payTag(m){const d=debtOf(m);
@@ -910,7 +911,7 @@ function openDetail(k){
 }
 function listDlg(title,ps,sub,reopen){const D=$('#dlg'),L=lastInMap();
   D.innerHTML=`<div class="dh"><div><h2>${esc(title)}</h2><div style="color:var(--mut);font-size:14px">${sub}</div></div><button class="x" data-a="close" aria-label="Đóng">×</button></div>
-  <div class="db"><input id="dq" type="search" placeholder="Tìm mã hoặc tên hàng…" autocomplete="off"><ul class="rows" id="dl">${ps.map(([k,p])=>`<li data-k="${esc(k)}" data-s="${esc((p.code+' '+k+' '+(p.name||'')+' '+(p.brand||'')).toLowerCase())}"><div class="prow">${imgTag(k)}<div style="min-width:0"><div class="c code">${esc(p.code)}</div>${catTag(k)}<div class="n">${p.qty<LOW?'<span class="low" style="margin:0 6px 0 0">Sắp hết</span>':''}${esc([p.brand,p.name].filter(Boolean).join(' · ')||'Chưa có tên')}</div><div class="n" style="font-size:13px">${lastInTxt(L,k)}</div></div></div><div class="q">${fmt(p.qty)}<small>cái</small><button type="button" class="qin" data-qin="${esc(k)}">+ Nhập</button></div></li>`).join('')||'<li class="empty" style="display:block">Không có mã nào.</li>'}</ul></div>`;
+  <div class="db"><input id="dq" type="search" placeholder="Tìm mã hoặc tên hàng…" autocomplete="off"><ul class="rows" id="dl">${ps.map(([k,p])=>`<li data-k="${esc(k)}" data-s="${esc((p.code+' '+k+' '+(p.name||'')+' '+(p.brand||'')).toLowerCase())}"><div class="prow">${imgTag(k)}<div style="min-width:0"><div class="c code">${esc(p.code)}</div>${catTag(k)}<div class="n">${p.qty<LOW?'<span class="low" style="margin:0 6px 0 0">Sắp hết</span>':''}${esc([p.brand,p.name].filter(Boolean).join(' · ')||'Chưa có tên')}</div><div class="n" style="font-size:13px">${lastInTxt(L,k)}</div></div></div><div class="q">${fmt(p.qty)}<small>cái</small><span class="qbtn"><button type="button" class="qin" data-qin="${esc(k)}">+ Nhập</button><button type="button" class="qin qout" data-qout="${esc(k)}"${p.qty>0?'':' disabled'}>− Xuất</button></span></div></li>`).join('')||'<li class="empty" style="display:block">Không có mã nào.</li>'}</ul></div>`;
   D.onclick=e=>{const a=e.target.closest('[data-a]');if(a&&a.dataset.a==='close'){D.close();return}const li=e.target.closest('li[data-k]');if(li)openDetail(li.dataset.k)};
   $('#dq').oninput=()=>{const q=$('#dq').value.trim().toLowerCase(),qk=key(q).toLowerCase();D.querySelectorAll('#dl li[data-s]').forEach(li=>{const t=li.dataset.s;li.hidden=!!q&&!t.includes(q)&&!(qk&&t.replace(/[^a-z0-9]/g,'').includes(qk))})};
   dlgShow('l:'+title,reopen||null)}
@@ -966,6 +967,30 @@ FS.addEventListener('click',e=>{const b=e.target.closest('[data-fs]');if(!b)retu
   rail.addEventListener('pointermove',e=>{if(drag)go(e.clientY)});rail.addEventListener('pointerup',()=>{drag=false});rail.addEventListener('pointercancel',()=>{drag=false})}
 /* ---------- nhập nhanh số lượng theo mã ---------- */
 document.addEventListener('click',e=>{const b=e.target.closest('[data-qin]');if(!b)return;e.stopPropagation();e.preventDefault();quickIn(b.dataset.qin)},true);
+document.addEventListener('click',e=>{const b=e.target.closest('[data-qout]');if(!b)return;e.stopPropagation();e.preventDefault();if(!b.disabled)quickOut(b.dataset.qout)},true);
+/* xuất nhanh ngay từ danh sách tồn kho */
+function quickOut(k){const p=S.prods[k];if(!p)return;const M=$('#menu');let pay='ok';
+  const custs=[...new Set(S.moves.filter(m=>m.cust).map(m=>m.cust.trim()))].slice(0,200);
+  M.innerHTML=`<div class="mh"><b style="color:var(--out)">Xuất hàng</b><div class="code" style="font-size:18px;font-weight:700">${esc(p.code)}</div><div style="color:var(--mut)">${esc(catName(catOf(k)))}${p.name?' · '+esc(p.name):''} · đang còn <b>${fmt(p.qty)}</b> cái</div></div>
+  <form class="db" id="xf"><div><label for="xq">Số lượng xuất</label><input id="xq" type="number" inputmode="numeric" min="1" max="${p.qty}" placeholder="0" style="font-size:22px;font-weight:800"></div>
+  <div><label for="xk">Tên khách hàng</label><input id="xk" list="xcusts" autocomplete="off"><datalist id="xcusts">${custs.map(c=>`<option value="${esc(c)}">`).join('')}</datalist></div>
+  <div><label for="xs">Giá bán 1 cái (VND)</label><input id="xs" class="vnd" inputmode="numeric" value="${p.sell?fmt(p.sell):''}" placeholder="0"></div>
+  <div><label for="xd">Ngày xuất</label><input id="xd" type="date" value="${ymd(new Date())}" max="${ymd(new Date())}"></div>
+  <div><label>Thanh toán</label><div class="seg" id="xpay" style="margin:0"><button type="button" data-pay="ok" aria-selected="true">Đã thanh toán</button><button type="button" data-pay="no" aria-selected="false">Nợ</button></div></div>
+  <div id="xdebt" hidden><label for="xpre">Khách trả trước (VND)</label><input id="xpre" class="vnd" inputmode="numeric" placeholder="0"></div>
+  <div id="xsum" class="sub" style="font-size:15px"></div><div id="xerr" style="color:var(--out);font-weight:600"></div>
+  <button class="go" style="background:var(--out)">Xuất khỏi kho</button><button type="button" class="ghost" data-m="x">Huỷ</button></form>`;
+  const upd=()=>{const q=parseInt($('#xq').value)||0,s=num($('#xs').value),t=q*s;$('#xsum').innerHTML=t?`Thành tiền: ${fmt(s)} × ${q} = <b>${fmt(t)} VND</b>`+(pay==='no'?`<br><span class="debtv">Khách nợ: ${fmt(Math.max(0,t-num($('#xpre').value)))} VND</span>`:''):''};
+  ['xq','xs','xpre'].forEach(id=>$('#'+id).addEventListener('input',upd));
+  $('#xpay').onclick=e=>{const b=e.target.closest('[data-pay]');if(!b)return;pay=b.dataset.pay;$('#xpay').querySelectorAll('button').forEach(x=>x.setAttribute('aria-selected',x===b));$('#xdebt').hidden=pay!=='no';upd()};
+  M.onclick=e=>{const b=e.target.closest('[data-m]');if(b&&b.dataset.m==='x')M.close();else if(e.target===M)M.close()};
+  $('#xf').onsubmit=async ev=>{ev.preventDefault();const q=parseInt($('#xq').value),s=num($('#xs').value),c=$('#xk').value.trim();
+    if(!(q>0)){$('#xerr').textContent='Nhập số lượng lớn hơn 0.';return}if(q>p.qty){$('#xerr').textContent='Không đủ hàng: chỉ còn '+p.qty+' cái.';return}
+    if(pay==='no'&&!c){$('#xerr').textContent='Ghi tên khách để theo dõi nợ.';return}
+    const pre=num($('#xpre').value);if(pay==='no'&&pre>q*s){$('#xerr').textContent='Số tiền trả trước lớn hơn thành tiền.';return}
+    try{const mv=await commit('out',{k,code:p.code,name:'',brand:'',qty:q,price:0,rate:0,sell:s,note:'',cust:c,ts:tsFor($('#xd').value),paid:pay==='no'?pre:q*s});
+      toast('Đã xuất '+q+' × '+p.code+'. Tồn kho: '+mv.after+' cái'+(debtOf(mv)?' · '+c+' nợ '+fmt(debtOf(mv))+' VND':''));M.close();dlgRefresh()}catch(err){$('#xerr').textContent=err.message}};
+  try{M.showModal()}catch(e){M.setAttribute('open','')}setTimeout(()=>{try{$('#xq').focus()}catch(e){}},100)}
 function quickIn(k){const p=S.prods[k];if(!p)return;const M=$('#menu'),lr=lastRate();
   M.innerHTML=`<div class="mh"><b>Nhập thêm hàng</b><div class="code" style="font-size:18px;font-weight:700">${esc(p.code)}</div><div style="color:var(--mut)">${esc(p.name||'')} · đang còn ${fmt(p.qty)} cái</div></div>
   <form class="db" id="qf"><div><label for="qq">Số lượng nhập thêm</label><input id="qq" type="number" inputmode="numeric" min="1" value="" placeholder="0" style="font-size:22px;font-weight:800"></div>
