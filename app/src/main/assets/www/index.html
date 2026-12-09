@@ -146,6 +146,7 @@ input.code{font-size:18px;font-weight:700}
 .rows .n{font-size:14px;color:var(--mut)}
 .rows .q{text-align:right;font-size:22px;font-weight:800;font-variant-numeric:tabular-nums;line-height:1.1}
 .rows .q small{display:block;font-size:13px;font-weight:500;color:var(--mut);white-space:nowrap}
+.rows .money{grid-column:1/-1;font-size:15px;padding:6px 10px;border-radius:8px;background:var(--bg)}.rows .money b{font-size:16px}
 .rows .zero .q{color:var(--out)}
 .tag{font-size:12px;font-weight:700;padding:1px 7px;border-radius:5px;margin-right:6px;color:#fff}
 .tag.in{background:var(--in)}.tag.out{background:var(--out)}
@@ -722,7 +723,8 @@ function drawStock(){const L=lastInMap();
     :`<li class="empty" style="display:block;cursor:default">${q?'Không tìm thấy mã “'+esc(q)+'”':'Kho đang trống. Vào tab Nhập hàng để thêm.'}</li>`;
 }
 function moveRow(m){return `<li data-k="${esc(m.key)}" data-mv="1" data-id="${esc(m.id||'')}"><div><div class="c code"><span class="tag ${m.type}">${m.type==='in'?'NHẬP':'XUẤT'}</span>${esc(m.code)}</div><div class="n">${esc(tm(m.ts))}${m.cust?' · Khách: <b>'+esc(m.cust)+'</b>':''}${m.note?' · '+esc(m.note):''}</div></div>
-  <div class="q">${m.type==='in'?'+':'−'}${fmt(m.qty)}<small>${m.type==='in'&&m.price?'nhập '+fmtY(m.price)+' ¥'+(m.rate?' (tỷ giá '+fmt(m.rate)+')':'')+' · ':''}${m.type==='out'&&m.sell?'bán '+fmt(m.sell)+' VND · ':''}còn ${fmt(m.after)}</small></div></li>`}
+  <div class="q">${m.type==='in'?'+':'−'}${fmt(m.qty)}<small>còn ${fmt(m.after)}</small></div>
+  ${m.type==='out'&&m.sell?`<div class="money">Bán ${fmt(m.sell)} × ${fmt(m.qty)} = <b>${fmt(m.sell*m.qty)} VND</b></div>`:''}${m.type==='in'&&m.price?`<div class="money">Nhập ${fmtY(m.price)} ¥ × ${fmt(m.qty)} = <b>${fmtY(m.price*m.qty)} ¥</b>${m.rate?` · tỷ giá ${fmt(m.rate)} ≈ <b>${fmt(m.price*m.qty*m.rate)} VND</b>`:''}</div>`:''}</li>`}
 /* lịch sử: chia Nhập / Xuất, tìm theo mã-tên-khách, lọc theo tháng hoặc ngày, tổng tiền */
 let LT='out';
 function drawLog(){
