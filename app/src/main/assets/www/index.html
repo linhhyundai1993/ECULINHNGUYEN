@@ -330,7 +330,7 @@ const num=v=>Number(String(v??'').replace(/[^\d]/g,''))||0;
 const fmt=n=>Math.round(n||0).toLocaleString('vi-VN');
 const pad2=n=>String(n).padStart(2,'0');
 /* danh mục hàng: cùng mã nhưng cũ/mới tính tồn kho riêng */
-const CATS=[['','Phụ tùng'],['KPC','Kim phun cũ'],['KPM','Kim phun mới'],['BCC','Bơm cao áp cũ'],['BCM','Bơm cao áp mới'],['ECC','ECU cũ'],['ECM','ECU mới'],['VK','Van kim'],['DK','Đầu kim']];
+const CATS=[['','Phụ tùng'],['KPC','Kim phun cũ'],['KPM','Kim phun mới'],['BCC','Bơm cao áp cũ'],['BCM','Bơm cao áp mới'],['ECC','ECU cũ'],['ECM','ECU mới']];
 const catName=c=>(CATS.find(x=>x[0]===(c||''))||CATS[0])[1];
 const catOf=k=>String(k||'').split('_')[1]||'';
 const pkey=(code,cat)=>{const k=key(code);return k&&cat?k+'_'+cat:k};
@@ -359,7 +359,7 @@ const hasCode=b=>Object.keys(S.prods).some(k=>k===b||k.startsWith(b+'_'));
 /* đoán loại hàng theo quy luật đánh mã của hãng: KP kim phun, BC bơm cao áp, EC ECU */
 const KIND={KP:['Kim phun','KPC','KPM'],BC:['Bơm cao áp','BCC','BCM'],EC:['ECU','ECC','ECM']};
 const KRULES=[
- [/^(DLLA|DSLA|DLL|DSL)\d/,'DK'],[/^0433/,'DK'],[/^0934/,'DK'],[/^L\d{3}PB/,'DK'],[/^(F00VC01|F00RJ0|F00GX1)/,'VK'],[/^9308(62|-62)/,'VK'],[/^04451/,'KP'],[/^0432/,'KP'],[/^0986435/,'KP'],[/^04450/,'BC'],[/^0986437/,'BC'],[/^0281/,'EC'],[/^0261/,'EC'],[/^0285/,'EC'],
+ [/^04451/,'KP'],[/^0432/,'KP'],[/^0433/,'KP'],[/^0986435/,'KP'],[/^04450/,'BC'],[/^0986437/,'BC'],[/^0281/,'EC'],[/^0261/,'EC'],[/^0285/,'EC'],
  [/^095(000|009)/,'KP'],[/^2950[0-9]/,'KP'],[/^295(7|9)/,'KP'],[/^23670/,'KP'],[/^(094000|2940[0-9]|22100)/,'BC'],[/^(275|8966[0-9])/,'EC'],
  [/^(EJBR|BEBE|EMBR)/,'KP'],[/^28\d{6}$/,'KP'],[/^R?(9422A|9520A|9521A|9323A|9044A)/,'BC'],[/^5WS4/,'KP']];
 const kindOf=c=>{const k=key(c);for(const [r,t] of KRULES)if(r.test(k))return t;return ''};

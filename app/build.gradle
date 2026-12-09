@@ -8,8 +8,8 @@ android {
         applicationId "com.khophutung.app"
         minSdkVersion 24
         targetSdkVersion 34
-        versionCode 51
-        versionName "6.1"
+        versionCode 52
+        versionName "6.2"
     }
 
 
