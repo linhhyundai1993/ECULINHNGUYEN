@@ -840,6 +840,8 @@ async function readOnce(w,im,rot,psm,mode){const t0=performance.now();
 function thumb(im,rot){const [W0,H0]=dims(im);const sc=Math.min(1,600/Math.max(W0,H0)),w=Math.round(W0*sc),h=Math.round(H0*sc);
   const c=document.createElement('canvas'),sw=rot%180!==0;c.width=sw?h:w;c.height=sw?w:h;const g=c.getContext('2d');
   g.translate(c.width/2,c.height/2);g.rotate(rot*Math.PI/180);g.drawImage(im,-w/2,-h/2,w,h);return c.toDataURL('image/jpeg',.7)}
+function drawChips(){const C=$('#chips');if(!C)return;const cur=key(($('#fc')||{}).value||'');
+  C.innerHTML=S.cands.map((c,i)=>`<button type="button" class="chip code${key(c.code)===cur?' on':''}" data-i="${i}">${esc(c.code)}<small>${esc([c.brand,c.name,c.qty?('SL nhãn: '+c.qty):''].filter(Boolean).join(' · '))}${c.known?' · đã có trong kho':''}</small></button>`).join('')}
 function showRot(rot){if(S.rot===rot)return;S.rot=rot;S.img=thumb(S.im,rot);const i=document.querySelector('#ph img');if(i)i.src=S.img}
 async function fromFile(f){
   let im;try{im=await loadImg(f)}catch(e){toast('Không mở được ảnh');return}
@@ -959,15 +961,19 @@ $('#sShot').onclick=async()=>{const fr=[];for(let i=0;i<3;i++){const c=grab(),f=
   let got=[];try{if(crop)got=await quickVote(crop,crop2)}catch(e){}
   if(my!==job)return;
   if(got.length){S.cands=got.map(x=>Object.assign(x,{rot:0}));S.busy=false;drawForm();pick(S.cands[0]);
+    /* đọc thêm toàn bộ nhãn (ngoài khung) để gợi ý thêm mã, không đổi mã đang chọn */
+    if(NOCR)(async()=>{try{const t=await nread(rotC(full,0,2400));if(my!==job)return;const more=parse(t.split('\n').filter(Boolean),t);let n=0;
+      for(const x of more)if(!S.cands.some(c=>key(c.code)===key(x.code))){S.cands.push(Object.assign(x,{rot:0}));n++}
+      if(n){drawChips();const r=$('#rs');if(r)r.textContent='Đã đọc toàn bộ nhãn: '+S.cands.length+' mã gợi ý. Chạm vào mã đúng nếu cần đổi.'}}catch(e){}})();
     try{navigator.vibrate&&navigator.vibrate(60)}catch(e){}
     $('#rs').textContent='Đã đọc mã trong khung. Nếu sai, chạm mã khác hoặc bấm “Xoay ảnh” để đọc cả ảnh.';return}
   recog(full,0,false)};
 $('#sTorch').onclick=async()=>{try{const tr=SC.stream.getVideoTracks()[0];SC.torch=!SC.torch;await tr.applyConstraints({advanced:[{torch:SC.torch}]});$('#sTorch').textContent=SC.torch?'Tắt đèn':'Đèn'}catch(e){}};
 
 /* tách mã hàng từ chữ đọc được */
-const NAMES=[[/RELIEF|LIMITER|限压阀|泄压阀/i,'Van an toàn (van xả áp)'],[/SUCTION CONTROL/i,'Van định lượng (SCV)'],[/孔式喷油嘴|喷油嘴|喷嘴|NOZZLE|DLLA|DSLA|DLLP/i,'Béc phun (nozzle)'],[/压力传感器|PRESSURE SENSOR|传感器/i,'Cảm biến áp suất ray'],
+const NAMES=[[/FUEL FILTER/i,'Lọc nhiên liệu'],[/OIL FILTER/i,'Lọc dầu'],[/AIR (FILTER|CLEANER)/i,'Lọc gió'],[/RELIEF|LIMITER|限压阀|泄压阀/i,'Van an toàn (van xả áp)'],[/SUCTION CONTROL/i,'Van định lượng (SCV)'],[/孔式喷油嘴|喷油嘴|喷嘴|NOZZLE|DLLA|DSLA|DLLP/i,'Béc phun (nozzle)'],[/压力传感器|PRESSURE SENSOR|传感器/i,'Cảm biến áp suất ray'],
   [/计量单元|计量阀|IMV|SCV|METERING/i,'Van định lượng (SCV/IMV)'],[/喷油器|INJECTOR/i,'Kim phun'],[/控制阀|VALVE|阀/i,'Van điều khiển'],[/高压泵|PUMP/i,'Bơm cao áp']];
-const BRANDS=[[/BOSCH|博世/i,'Bosch'],[/DENSO|电装|電装/i,'Denso'],[/DELPHI|德尔福/i,'Delphi'],[/SIEMENS|CONTINENTAL/i,'Siemens/Continental']];
+const BRANDS=[[/HYUNDAI|MOBIS|현대/i,'Hyundai chính hãng'],[/\bKIA\b|기아/i,'Kia chính hãng'],[/TOYOTA/i,'Toyota chính hãng'],[/ISUZU/i,'Isuzu chính hãng'],[/BOSCH|博世/i,'Bosch'],[/DENSO|电装|電装/i,'Denso'],[/DELPHI|德尔福/i,'Delphi'],[/SIEMENS|CONTINENTAL/i,'Siemens/Continental']];
 const BAD=/^(MADE|TURKEY|INDIA|CHINA|GERMANY|PART|PARTNO|PARTNAME|NOZZLE|BOSCH|DENSO|DELPHI|TECHNOLOGIES|ERC|EAC|ROBERT|GMBH|KARLSRUHE|STPCS|PCS|CRIMVKIT|MONACO|FABRIQUE|INDE|X\d+|\d{1,3})$/;
 /* mã gần giống mã đã có trong kho (đọc sai 1–2 ký tự) */
 function lev(a,b){if(Math.abs(a.length-b.length)>2)return 9;const d=[];for(let i=0;i<=a.length;i++){d[i]=[i];for(let j=1;j<=b.length;j++)d[i][j]=i?Math.min(d[i-1][j]+1,d[i][j-1]+1,d[i-1][j-1]+(a[i-1]===b[j-1]?0:1)):j}return d[a.length][b.length]}
@@ -983,6 +989,7 @@ function parse(lines,text){
   const T=lines.join('\n'),U=T,out=[],seen=new Set(),NEAR=[];
   const add=(code,score)=>{code=code.trim().replace(/[ ]+/g,' ');let k=key(code);if(k.length<4||k.length>16||seen.has(k)||BAD.test(k))return;
     if(/^\d{12,14}$/.test(k))return;/* mã vạch EAN */ if(/^20[1-3]\d(0[1-9]|1[0-2])\d{0,3}$/.test(k))return;/* ngày sản xuất */ if(/^400\d{7}$/.test(k))return;/* số điện thoại */
+    if(/^1[5-9]\d{2} ?- ?\d{4}$/.test(code.trim()))return;/* số tổng đài 1588-xxxx */
     if(!/\d/.test(k))return;/* giữ đúng mã đọc được; mã gần giống trong kho chỉ là gợi ý phụ, không thay thế */
     if(!hasCode(k)){const f=near(k);if(f&&!seen.has(f)&&!NEAR.some(x=>x.k===f))NEAR.push({k:f,code:codeOfBase(f),score:f.length>k.length?score+5:score-20})/* đọc thiếu ký tự thì ưu tiên mã đầy đủ trong kho */}if(hasCode(k))score+=100;seen.add(k);out.push({code:S.prods[k]?S.prods[k].code:pretty(k,code),score})};
   // Bosch 10 ký tự: 0 433 172 299 / F 00 R J02 561 / 0 281 006 425
@@ -1006,6 +1013,10 @@ function parse(lines,text){
   for(const m of U.matchAll(/\bF ?00 ?R ?([0-9A-Z]{3}) ?(\d{1,2})\b/g))add(m[0],25);
   // 1465ZS0130-000 / 0928400818-000
   for(const m of U.matchAll(/\b([0-9A-Z]{10})-0{3}\b/g))add(m[1],55);
+  // Hyundai/Kia (Mobis), Toyota, Nissan: 31945 45700 / 31922-2E900 / 23670-30400
+  for(const m of U.matchAll(/(?:^|[^0-9A-Z])(\d{5})( ?- ?| )([0-9A-Z]{5})(?![0-9A-Z])/gm))if(/\d/.test(m[3]))add(m[1]+(m[2].includes('-')?'-':' ')+m[3],64);
+  // Isuzu 8-97306044-0
+  for(const m of U.matchAll(/(?:^|[^0-9])(\d) ?- ?(\d{8}) ?- ?(\d)(?![0-9])/gm))add(m[1]+'-'+m[2]+'-'+m[3],60);
   // Denso 093400-1059, 295050-0460
   for(const m of U.matchAll(/(\d{6}) ?- ?(\d{4})(?!\d)/g))add(m[1]+'-'+m[2],55);
   // Delphi 85PP30-02, 9308-621C
@@ -1022,7 +1033,7 @@ function parse(lines,text){
   out.sort((a,b)=>b.score-a.score);
   let qty=0;const q=T.match(/(?:QTY|数量|數量)[:：]?\s*\n?\s*(\d{1,3})\b|(\d+)\s*只|\bX\s?(\d{1,3})\b|(\d+)\s*St\s*\/\s*Pcs?/i);if(q)qty=+(q[1]||q[2]||q[3]||q[4]||q[5])||0;
   const name=(NAMES.find(n=>n[0].test(T))||[])[1]||'',brand=(BRANDS.find(b=>b[0].test(T))||[])[1]||'';
-  return out.slice(0,6).map((c,i)=>({code:c.code,brand,name,qty:i===0?qty:0,known:hasCode(key(c.code)),score:c.score}));
+  return out.slice(0,10).map((c,i)=>({code:c.code,brand,name,qty:i===0?qty:0,known:hasCode(key(c.code)),score:c.score}));
 }
 /* ---------- tồn kho, lịch sử, chi tiết ---------- */
 function match(p,q){if(!q)return true;const k=key(q);return (k&&key(p.code).includes(k))||(p.name||'').toLowerCase().includes(q.toLowerCase())||(p.brand||'').toLowerCase().includes(q.toLowerCase())}
@@ -1619,7 +1630,7 @@ function attachSug(inp,src){if(!inp||inp.dataset.sug)return;inp.dataset.sug=1;in
     inp.dispatchEvent(new Event('input',{bubbles:true}));box.hidden=true;inp.dispatchEvent(new Event('change',{bubbles:true}));inp.blur()})}
 attachSug($('#q'),sugCodes);attachSug($('#q2'),sugCodes);
 /* ---------- thông báo ra điện thoại ---------- */
-const APPV='6.8';/* số phiên bản phần mềm */
+const APPV='6.9';/* số phiên bản phần mềm */
 {let v=APPV;try{if(window.NativeApp&&window.NativeApp.version)v=window.NativeApp.version()||APPV}catch(e){}const el=document.getElementById('ver');if(el)el.textContent='v'+v}
 const NN={ready:false,seen:new Set(),debt:{},n:0};
 function notify(title,text){try{if(window.NativeNotify)window.NativeNotify.show(100+(NN.n++%400),title,text)}catch(e){}}
