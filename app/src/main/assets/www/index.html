@@ -91,7 +91,7 @@ h1{font-size:clamp(28px,6vw,40px);line-height:1.05;margin:0;font-weight:800}
 .rows li.dhead{display:block;cursor:default;border:0;padding:14px 4px 2px;font-size:13px;font-weight:800;color:var(--in);text-transform:uppercase;letter-spacing:.04em}.seg button[data-ss][aria-selected=true]{background:var(--brand);border-color:var(--brand);color:#fff}
 .rows li.sr{display:block;padding:12px 10px;margin:8px 0;background:var(--card);border:1px solid var(--rule);border-radius:14px;box-shadow:0 1px 4px #0f3d6e10}
 .sr-top{display:flex;gap:10px;align-items:flex-start}.sr-top .thumb{width:58px;height:58px;flex:none}
-.sr-main{flex:1;min-width:0}.sr-code{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:18px;font-weight:800;letter-spacing:.01em}
+.sr-main{flex:1;min-width:0}.sr-code{white-space:normal;overflow-wrap:anywhere;font-size:18px;font-weight:800;letter-spacing:-.02em;word-spacing:-.18em;line-height:1.2;font-family:system-ui,'Roboto',sans-serif!important;font-variant-numeric:tabular-nums}
 .sr-tags{display:flex;flex-wrap:wrap;gap:4px;margin:3px 0}.sr-tags .low,.sr-tags .ctag{margin:0}.sbrand{font-size:12px;font-weight:700;padding:1px 8px;border-radius:6px;background:var(--inbg);color:var(--in)}
 .sr-name{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .sr-q{text-align:right;flex:none;line-height:1}.sr-q b{display:block;font-size:30px;font-weight:900;font-variant-numeric:tabular-nums}.sr-q small{font-size:12px;color:var(--mut)}.sr-q .lowq{color:var(--out)}
@@ -1209,7 +1209,7 @@ function openDetail(k){
 }
 /* một dòng hàng trong Tồn kho: mã số một dòng, số tồn to bên phải, giá và nút ở hàng dưới */
 function stockRow(k,p,L,sr){return `<li data-k="${esc(k)}" class="sr${p.qty<=0?' zero':''}"${sr?` data-s="${esc((p.code+' '+k+' '+(p.name||'')+' '+(p.brand||'')).toLowerCase())}"`:''}>
-  <div class="sr-top">${imgTag(k)}<div class="sr-main"><div class="sr-code code">${esc(p.code)}</div>
+  <div class="sr-top">${imgTag(k)}<div class="sr-main"><div class="sr-code code">${esc(p.code).replace(/ /g,"\u2009")}</div>
     <div class="sr-tags">${catTag(k)}${p.qty<LOW?'<span class="low">Sắp hết</span>':''}${p.brand?'<span class="sbrand">'+esc(p.brand)+'</span>':''}</div>
     <div class="n sr-name">${esc(p.name||'Chưa có tên')}</div></div>
     <div class="sr-q"><b class="${p.qty<LOW?'lowq':''}">${fmt(p.qty)}</b><small>cái</small></div></div>
@@ -1711,7 +1711,7 @@ function attachSug(inp,src){if(!inp||inp.dataset.sug)return;inp.dataset.sug=1;in
     inp.dispatchEvent(new Event('input',{bubbles:true}));box.hidden=true;inp.dispatchEvent(new Event('change',{bubbles:true}));inp.blur()})}
 attachSug($('#q'),sugCodes);attachSug($('#q2'),sugCodes);
 /* ---------- thông báo ra điện thoại ---------- */
-const APPV='7.5';/* số phiên bản phần mềm */
+const APPV='7.6';/* số phiên bản phần mềm */
 {let v=APPV;try{if(window.NativeApp&&window.NativeApp.version)v=window.NativeApp.version()||APPV}catch(e){}const el=document.getElementById('ver');if(el)el.textContent='v'+v}
 const NN={ready:false,seen:new Set(),debt:{},n:0};
 function notify(title,text){try{if(window.NativeNotify)window.NativeNotify.show(100+(NN.n++%400),title,text)}catch(e){}}
