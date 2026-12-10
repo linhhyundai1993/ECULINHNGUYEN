@@ -204,6 +204,7 @@ input.code{font-size:15px;font-weight:700}
 .seg button[data-cf=paid][aria-selected=true]{background:#0b7a3e;border-color:#0b7a3e;color:#fff}
 .cmoney{grid-column:1/-1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:6px}.cmoney div{background:var(--bg);border-radius:8px;padding:6px 8px}.cmoney span{display:block;font-size:12px;color:var(--mut)}.cmoney b{font-size:16px;font-variant-numeric:tabular-nums}.cmoney .dv{background:#fdecea}.cmoney .dv b{color:#c62828;font-size:18px}
 .ctot{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;width:100%}.ctot div{background:var(--card);border-radius:10px;padding:8px}.ctot span{display:block;font-size:11.5px;color:var(--mut);line-height:1.25}.ctot b{display:block;font-size:17px;font-weight:900;margin-top:4px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}#csum b{font-size:inherit}#csum .ctot b{font-size:16px;white-space:nowrap;overflow-wrap:normal}.ctot .pv b{color:#0b7a3e}.ctot .dv b{color:#c62828}
+.cbuy{font-size:13px;margin-top:4px;padding:6px 8px;background:var(--bg);border-radius:8px;line-height:1.5}.cbuy .code{font-weight:700}
 .paybar{grid-column:1/-1;display:flex;gap:8px;margin-top:6px}.paybar button{flex:1;min-height:44px;border-radius:10px;border:2px solid var(--rule);background:var(--card);font:inherit;font-weight:800;color:inherit}
 .paybar button.on.ok{background:#0b7a3e;border-color:#0b7a3e;color:#fff}.paybar button.on.no{background:#c62828;border-color:#c62828;color:#fff}
 .seg button[data-cf][aria-selected=true]{background:var(--ink);border-color:var(--ink);color:var(--bg)}.seg button[data-cf=debt][aria-selected=true]{background:#c62828;border-color:#c62828;color:#fff}
@@ -232,6 +233,7 @@ input.code{font-size:15px;font-weight:700}
 <div id="lowB" class="have" hidden style="margin-bottom:12px;background:var(--outbg);cursor:pointer"></div>
 <div id="nudge" class="have" hidden style="margin-bottom:12px;background:var(--inbg)"></div>
 <section id="pIn" class="card"></section>
+<section id="pRecent" class="card" hidden></section>
 
 <style>
 .bar{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
@@ -1554,7 +1556,8 @@ function drawCust(){const L=$('#custList');if(!L)return;const C=custData(),q=$('
    $('#csum').innerHTML=`<div class="ctot"><div><span>Tổng tiền bán<br>(tất cả khách)</span><b>${fmt(TT)}</b></div><div class="pv"><span>Tổng đã thanh toán<br>(tất cả khách)</span><b>${fmt(TP)}</b></div><div class="dv"><span>Tổng còn nợ<br>(${fmt(nd.length)} khách)</span><b>${fmt(td)}</b></div></div>
    <span style="color:var(--mut);width:100%">${esc(ml.charAt(0).toUpperCase()+ml.slice(1))}: bán ${fmt(tb)} VND · khách đã thanh toán <b style="color:#0b7a3e">${fmt(tp)} VND</b>${q?' · mua “'+esc(q)+'”':''} · đơn vị VND</span>`}
   L.innerHTML=rows.length?rows.map(([ck,c,hit,,pm])=>{const n=hit.reduce((s,m)=>s+m.qty,0),t=hit.reduce((s,m)=>s+totOf(m),0);
-    return `<li data-ck="${esc(ck)}"><div style="min-width:0"><div class="c" style="font-size:18px;font-weight:800">${esc(c.name)}</div><div class="n">${esc(ml.charAt(0).toUpperCase()+ml.slice(1))}: ${fmt(hit.length)} lần mua · ${fmt(n)} cái${q&&!c.name.toLowerCase().includes(ql)?' (hàng “'+esc(q)+'”)':''}</div><div class="n" style="font-size:13px">Mua gần nhất ${esc(dmy(c.last))}${c.debt?' · <span class="debtv">nợ từ '+esc(dmy(c.since))+'</span>':''}</div></div>
+    return `<li data-ck="${esc(ck)}"><div style="min-width:0"><div class="c" style="font-size:18px;font-weight:800">${esc(c.name)}</div><div class="n">${esc(ml.charAt(0).toUpperCase()+ml.slice(1))}: ${fmt(hit.length)} lần mua · ${fmt(n)} cái${q&&!c.name.toLowerCase().includes(ql)?' (hàng “'+esc(q)+'”)':''}</div>
+    ${hit.length?'<div class="cbuy">'+hit.slice().sort((a,b)=>b.ts-a.ts).slice(0,4).map(m=>'<div><b>'+esc(dmy(m.ts))+'</b> '+esc(new Date(m.ts).toTimeString().slice(0,5))+' · <span class="code">'+esc(m.code)+'</span> × '+fmt(m.qty)+(m.sell?' · '+fmt(totOf(m))+' đ':'')+'</div>').join('')+(hit.length>4?'<div style="color:var(--mut)">… và '+(hit.length-4)+' lần mua khác (chạm để xem)</div>':'')+'</div>':''}<div class="n" style="font-size:13px">Mua gần nhất ${esc(dmy(c.last))}${c.debt?' · <span class="debtv">nợ từ '+esc(dmy(c.since))+'</span>':''}</div></div>
     <div class="cmoney"><div><span>${ym?'Mua trong tháng':'Tổng mua'}</span><b>${fmt(ym?t:c.tot)}</b></div><div><span>${ym?'Trả trong tháng':'Đã trả'}</span><b style="color:#0b7a3e">${fmt(ym?pm:c.paid)}</b>${lastPay(c.ms)?'<span>ngày '+esc(dmy(lastPay(c.ms)))+'</span>':''}</div><div class="${c.debt?'dv':''}"><span>Còn nợ (tất cả)</span><b>${fmt(c.debt)}</b></div></div>
     <div class="paybar"><button type="button" class="ok${c.debt?'':' on'}" data-cpay="ok">Đã thanh toán</button><button type="button" class="no${c.debt?' on':''}" data-cpay="no">${c.debt?'Còn nợ '+fmt(c.debt):'Còn nợ'}</button></div></li>`}).join('')
     :`<li class="empty" style="display:block;cursor:default">${S.moves.some(m=>m.type==='out'&&m.cust)?'Không có khách nào trong '+esc(ml)+'.':'Chưa có khách hàng. Khi xuất hàng, ghi tên khách để theo dõi ở đây.'}</li>`}
@@ -1688,9 +1691,14 @@ async function custBook(ym,only){const X=await loadXlsx(),wb=X.utils.book_new(),
   const ok=saveXlsx(X,wb,fname);if(ok&&!only&&ym)LS.set('kho.crep.'+ym,Date.now())}
 
 /* ---------- tab ---------- */
+/* danh sách nhập / xuất mới nhất ngay dưới khung nhập, xuất */
+function drawRecent(){const R=$('#pRecent');if(!R)return;const t=S.tab;if(t!=='in'&&t!=='out'){R.hidden=true;return}
+  const ms=S.moves.filter(m=>m.type===t).sort((a,b)=>b.ts-a.ts).slice(0,10);if(!ms.length){R.hidden=true;return}R.hidden=false;
+  const h=`<h2 style="margin:0 0 8px;font-size:18px">${t==='out'?'Xuất hàng mới nhất':'Nhập hàng mới nhất'}</h2><ul class="rows" id="recList">${ms.map(moveRow).join('')}</ul><button type="button" class="ghost" id="recAll" style="width:100%">Xem tất cả trong Lịch sử</button>`;
+  if(R.dataset.h!==h){R.innerHTML=h;R.dataset.h=h;$('#recAll').onclick=()=>{LT=t;setTab('log');drawLog()};$('#recList').onclick=e=>{const li=e.target.closest('li[data-id]');if(li&&!LP.fired)editMove(li.dataset.id)}}}
 function setTab(t){
   S.tab=t;document.querySelectorAll('.tabs button').forEach(b=>b.setAttribute('aria-selected',b.dataset.t===t));
-  $('#pIn').hidden=!(t==='in'||t==='out');$('#pStock').hidden=t!=='stock';$('#pLog').hidden=t!=='log';$('#pCust').hidden=t!=='cust';
+  $('#pIn').hidden=!(t==='in'||t==='out');try{drawRecent()}catch(e){}$('#pStock').hidden=t!=='stock';$('#pLog').hidden=t!=='log';$('#pCust').hidden=t!=='cust';
   if(t==='in'||t==='out'){S.cands=[];S.alls=[];S.ltxt=[];S.img=null;S.im=null;drawForm()}
 }
 document.querySelector('.tabs').onclick=e=>{const b=e.target.closest('button');if(b)setTab(b.dataset.t)};
@@ -1728,7 +1736,7 @@ function attachSug(inp,src){if(!inp||inp.dataset.sug)return;inp.dataset.sug=1;in
     inp.dispatchEvent(new Event('input',{bubbles:true}));box.hidden=true;inp.dispatchEvent(new Event('change',{bubbles:true}));inp.blur()})}
 attachSug($('#q'),sugCodes);attachSug($('#q2'),sugCodes);
 /* ---------- thông báo ra điện thoại ---------- */
-const APPV='7.8';/* số phiên bản phần mềm */
+const APPV='7.9';/* số phiên bản phần mềm */
 {let v=APPV;try{if(window.NativeApp&&window.NativeApp.version)v=window.NativeApp.version()||APPV}catch(e){}const el=document.getElementById('ver');if(el)el.textContent='v'+v}
 const NN={ready:false,seen:new Set(),debt:{},n:0};
 function notify(title,text){try{if(window.NativeNotify)window.NativeNotify.show(100+(NN.n++%400),title,text)}catch(e){}}
@@ -1749,7 +1757,7 @@ function monthDebtNotify(){if(!window.NativeNotify)return;const t=debtSummary();
   const pm=prevYM();if(t&&!LS.get('kho.mnote.'+pm)&&S.moves.length){LS.set('kho.mnote.'+pm,1);if(LS.get('kho.mnote.init'))notify('Hết tháng '+pm.split('-')[1]+'/'+pm.split('-')[0]+': khách cần thanh toán',t)}
   LS.set('kho.mnote.init',1)}
 setTimeout(()=>{try{window.NativeNotify&&window.NativeNotify.ask()}catch(e){}},2500);
-function render(){try{drawCatNums()}catch(e){}try{monthDebtNotify()}catch(e){}try{drawHist()}catch(e){}{const a=$('#allcodes');if(a){const h=codeOpts();if(a.dataset.h!==String(h.length)+Object.keys(S.prods).length){a.innerHTML=h;a.dataset.h=String(h.length)+Object.keys(S.prods).length}}}try{monthNudge()}catch(e){}stats();drawStock();drawLog();drawCust();if(S.tab==='in'||S.tab==='out'){const dl=$('#codes');if(dl)dl.innerHTML=codeOpts();live()}}
+function render(){try{drawRecent()}catch(e){}try{drawCatNums()}catch(e){}try{monthDebtNotify()}catch(e){}try{drawHist()}catch(e){}{const a=$('#allcodes');if(a){const h=codeOpts();if(a.dataset.h!==String(h.length)+Object.keys(S.prods).length){a.innerHTML=h;a.dataset.h=String(h.length)+Object.keys(S.prods).length}}}try{monthNudge()}catch(e){}stats();drawStock();drawLog();drawCust();if(S.tab==='in'||S.tab==='out'){const dl=$('#codes');if(dl)dl.innerHTML=codeOpts();live()}}
 async function copyText(t){try{await navigator.clipboard.writeText(t);return true}catch(e){}
   const a=document.createElement('textarea');a.value=t;a.style.position='fixed';a.style.opacity='0';document.body.appendChild(a);a.select();
   let ok=false;try{ok=document.execCommand('copy')}catch(e){}a.remove();return ok}
