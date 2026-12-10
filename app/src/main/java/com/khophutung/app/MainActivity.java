@@ -74,6 +74,9 @@ public class MainActivity extends Activity {
     }
 
     public class AppBridge {
+        @JavascriptInterface public String version() {
+            try { return getPackageManager().getPackageInfo(getPackageName(), 0).versionName; } catch (Exception e) { return ""; }
+        }
         @JavascriptInterface
         public boolean coldStart() { boolean c = !alive; alive = true; return c; }
     }
