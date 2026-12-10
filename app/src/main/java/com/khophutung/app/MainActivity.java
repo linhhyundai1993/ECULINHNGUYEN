@@ -165,7 +165,25 @@ public class MainActivity extends Activity {
                 return saved.isEmpty() ? name : saved;
             } catch (Exception e) { return "ERR:" + e.getMessage(); }
         }
-        /** lưu file sao lưu vào thư mục riêng Download/KhoPhuTung, giữ 40 file mới nhất */
+        /** có quyền ghi thẳng vào Bộ nhớ trong (thư mục gốc) không */
+        @JavascriptInterface
+        public boolean storageOk() {
+            if (Build.VERSION.SDK_INT >= 30) return Environment.isExternalStorageManager();
+            return checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED;
+        }
+        /** mở màn hình cấp quyền "Quản lý tất cả tệp" (Android 11+) hoặc xin quyền ghi bộ nhớ (Android 10 trở xuống) */
+        @JavascriptInterface
+        public void askStorage() {
+            runOnUiThread(() -> {
+                try {
+                    if (Build.VERSION.SDK_INT >= 30) {
+                        Intent i = new Intent(android.provider.Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:" + getPackageName()));
+                        try { startActivity(i); } catch (Exception e) { startActivity(new Intent(android.provider.Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION)); }
+                    } else requestPermissions(new String[]{ Manifest.permission.WRITE_EXTERNAL_STORAGE }, 78);
+                } catch (Exception e) { }
+            });
+        }
+        /** lưu file sao lưu vào thư mục riêng Bộ nhớ trong/KhoPhuTung (hoặc Download/KhoPhuTung nếu chưa cấp quyền), giữ 40 file mới nhất */
         @JavascriptInterface
         public String keepIn(String folder, String name, String b64, String mime) {
             try {
@@ -174,6 +192,16 @@ public class MainActivity extends Activity {
                 byte[] data = Base64.decode(b64, Base64.DEFAULT);
                 File dir = new File(getCacheDir(), "export"); dir.mkdirs();
                 FileOutputStream o = new FileOutputStream(new File(dir, name)); o.write(data); o.close();
+                if (storageOk()) {
+                    File root = new File(Environment.getExternalStorageDirectory(), folder); root.mkdirs();
+                    FileOutputStream o3 = new FileOutputStream(new File(root, name)); o3.write(data); o3.close();
+                    File[] fs = root.listFiles((d, n) -> n.startsWith("Sao-luu-kho-"));
+                    if (fs != null && fs.length > 40) {
+                        java.util.Arrays.sort(fs, (x, y) -> Long.compare(y.lastModified(), x.lastModified()));
+                        for (int i = 40; i < fs.length; i++) fs[i].delete();
+                    }
+                    return "Bộ nhớ trong/" + folder + "/" + name;
+                }
                 if (Build.VERSION.SDK_INT >= 29) {
                     ContentValues v = new ContentValues();
                     v.put(MediaStore.MediaColumns.DISPLAY_NAME, name);

@@ -565,6 +565,14 @@ async function makeBackup(){const d=new Date(),tag=pad2(d.getDate())+'-'+pad2(d.
   else if(window.NativeFile&&window.NativeFile.keep){where=String(window.NativeFile.keep(jn,jb,'application/json')||'');if(xb)window.NativeFile.keep(xn,xb,'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');where=where.replace(/\/[^/]*$/,'')}
   else{const dl=(n,b,t)=>{const a=document.createElement('a');a.href='data:'+t+';base64,'+b;a.download=n;document.body.appendChild(a);a.click();a.remove()};dl(jn,jb,'application/json');if(xb)dl(xn,xb,'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');where='Tải về'}
   LS.set('kho.lastBackup',{t:Date.now(),f:[jn,xn],where});return {jn,xn:xb?xn:'',where}}
+/* quyền lưu thẳng vào Bộ nhớ trong/KhoPhuTung */
+function stOk(){try{return !!(window.NativeFile&&window.NativeFile.storageOk&&window.NativeFile.storageOk())}catch(e){return false}}
+function askStore(){try{window.NativeFile.askStorage();toast('Bật “Cho phép quản lý tất cả tệp” cho app Kho phụ tùng, rồi quay lại app')}catch(e){}}
+function storePrompt(){if(!CL.on||!window.NativeFile||!window.NativeFile.askStorage||stOk()||LS.get('kho.stAsk'))return;LS.set('kho.stAsk',1);const M=$('#menu');
+  M.innerHTML=`<div class="mh"><b>Lưu sao lưu vào Bộ nhớ trong</b><div style="color:var(--mut);font-size:14px">App tự sao lưu kho 3 tiếng/lần vào thư mục <b>Bộ nhớ trong/KhoPhuTung</b>. Android cần bạn cho phép <b>“Quản lý tất cả tệp”</b> một lần.</div></div>
+  <button class="mi" data-m="ok" style="color:var(--in);font-weight:800">Cho phép ngay</button><button class="mi" data-m="x" style="color:var(--mut)">Để sau (tạm lưu vào Download/KhoPhuTung)</button>`;
+  M.onclick=e=>{const b=e.target.closest('[data-m]');if(!b)return;if(b.dataset.m==='ok')askStore();M.close()};try{M.showModal()}catch(e){}}
+setTimeout(storePrompt,8000);
 /* lịch sao lưu: có kết nối -> 3 tiếng/lần; mất kết nối -> lưu ngay 1 lần, còn mất kết nối thì 1 tiếng/lần */
 const BK={bad:false,busy:false};
 async function backupTick(){if(!CL.on||BK.busy)return;const lb=LS.get('kho.lastBackup'),t=lb?lb.t:0,now=Date.now();
@@ -1676,7 +1684,7 @@ function attachSug(inp,src){if(!inp||inp.dataset.sug)return;inp.dataset.sug=1;in
     inp.dispatchEvent(new Event('input',{bubbles:true}));box.hidden=true;inp.dispatchEvent(new Event('change',{bubbles:true}));inp.blur()})}
 attachSug($('#q'),sugCodes);attachSug($('#q2'),sugCodes);
 /* ---------- thông báo ra điện thoại ---------- */
-const APPV='7.1';/* số phiên bản phần mềm */
+const APPV='7.2';/* số phiên bản phần mềm */
 {let v=APPV;try{if(window.NativeApp&&window.NativeApp.version)v=window.NativeApp.version()||APPV}catch(e){}const el=document.getElementById('ver');if(el)el.textContent='v'+v}
 const NN={ready:false,seen:new Set(),debt:{},n:0};
 function notify(title,text){try{if(window.NativeNotify)window.NativeNotify.show(100+(NN.n++%400),title,text)}catch(e){}}
@@ -1709,15 +1717,16 @@ document.addEventListener('input',e=>{const el=e.target;if(!el.classList||!el.cl
 let tt;function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('on'),3200)}
 
 $('#bk').onclick=()=>{const D=$('#dlg');
-  D.innerHTML=`<div class="dh"><div><h2>Sao lưu / Khôi phục</h2><div style="color:var(--mut);font-size:14px">Dữ liệu đã lưu trên máy chủ. App tự sao lưu vào thư mục <b>Download/KhoPhuTung</b>: có kết nối thì 3 tiếng/lần, mất kết nối thì lưu ngay rồi 1 tiếng/lần (giữ 40 file mới nhất).${(()=>{const lb=LS.get('kho.lastBackup');return lb?' Lần gần nhất: <b>'+dmy(lb.t)+' '+new Date(lb.t).toTimeString().slice(0,5)+'</b>.':''})()}</div></div><button class="x" data-a="close" aria-label="Đóng">×</button></div>
+  D.innerHTML=`<div class="dh"><div><h2>Sao lưu / Khôi phục</h2><div style="color:var(--mut);font-size:14px">Dữ liệu đã lưu trên máy chủ. App tự sao lưu vào thư mục <b>${stOk()?'Bộ nhớ trong/KhoPhuTung':'Download/KhoPhuTung (chưa cấp quyền Bộ nhớ trong)'}</b>: có kết nối thì 3 tiếng/lần, mất kết nối thì lưu ngay rồi 1 tiếng/lần (giữ 40 file mới nhất).${(()=>{const lb=LS.get('kho.lastBackup');return lb?' Lần gần nhất: <b>'+dmy(lb.t)+' '+new Date(lb.t).toTimeString().slice(0,5)+'</b>.':''})()}</div></div><button class="x" data-a="close" aria-label="Đóng">×</button></div>
   <div class="db"><button class="go" data-a="copy" style="background:var(--ink);color:var(--bg)">Sao chép dữ liệu sao lưu</button>
   <label for="rt">Khôi phục: dán dữ liệu đã sao lưu vào đây</label><textarea id="rt" rows="5" style="min-height:120px"></textarea>
   <label class="ghost" for="rf2" style="display:grid;place-items:center;margin:0;font-weight:700">Chọn file sao lưu (.json)</label><input id="rf2" type="file" accept=".json,application/json" hidden>
+  ${window.NativeFile&&window.NativeFile.askStorage&&!stOk()?'<button class="go" data-a="perm" style="background:var(--in)">Cho phép lưu vào Bộ nhớ trong/KhoPhuTung</button>':''}
   <button class="ghost" data-a="mail">Tạo file sao lưu và gửi qua email</button>
   <button class="ghost del" data-a="restore">Khôi phục (ghi đè dữ liệu hiện tại)</button></div>`;
   $('#rf2').onchange=ev=>{const f=ev.target.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{$('#rt').value=r.result;toast('Đã nạp file '+f.name+'. Bấm Khôi phục để ghi đè.')};r.readAsText(f)};
   D.onclick=async e=>{const a=e.target.closest('[data-a]');if(!a)return;
-    if(a.dataset.a==='close')D.close();if(a.dataset.a==='mail')backupMail();
+    if(a.dataset.a==='close')D.close();if(a.dataset.a==='mail')backupMail();if(a.dataset.a==='perm'){askStore();D.close()}
     if(a.dataset.a==='copy'){toast(await copyText(JSON.stringify({app:'kho-phu-tung',v:2,at:Date.now(),cur:'RMB',prods:S.prods,moves:S.moves}))?'Đã sao chép dữ liệu sao lưu':'Không sao chép được')}
     if(a.dataset.a==='restore'){let d;try{d=JSON.parse($('#rt').value)}catch(err){toast('Dữ liệu dán vào không đúng');return}
       if(!d||typeof d.prods!=='object'){toast('Dữ liệu dán vào không đúng');return}
