@@ -320,7 +320,7 @@ dialog::backdrop{background:#0008}
 #menu .mi.del{color:var(--out)}#menu .mi:last-child{border-bottom:0}
 .rows li,.chip{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
 </style>
-<dialog id="viewer" style="width:100vw;height:100vh;max-width:none;max-height:none;margin:0;padding:0;border:0;background:#000"><img id="vimg" alt="Ảnh hàng" style="width:100%;height:100%;object-fit:contain"><button id="vx" class="x" aria-label="Đóng" style="position:fixed;top:12px;right:12px;color:#fff;background:#0008;border-radius:22px">×</button></dialog>
+<dialog id="viewer" style="width:100vw;height:100vh;max-width:none;max-height:none;margin:0;padding:0;border:0;background:#000"><img id="vimg" alt="Ảnh hàng" style="width:100%;height:100%;object-fit:contain"><div id="vnote" hidden style="position:fixed;left:12px;right:12px;bottom:20px;background:#000c;color:#fff;border-radius:12px;padding:12px 14px;font-size:14px;line-height:1.4">Ảnh này chụp từ bản cũ nên chưa có bản nét. Mở mã hàng, bấm <b>“Chụp / đổi ảnh hàng”</b> (hoặc quét lại mã này khi nhập/xuất) để lưu ảnh nét.</div><button id="vx" class="x" aria-label="Đóng" style="position:fixed;top:12px;right:12px;color:#fff;background:#0008;border-radius:22px">×</button></dialog>
 <dialog id="menu"></dialog>
 <dialog id="dlg"></dialog>
 <div class="toast" id="toast" role="status"></div>
@@ -793,7 +793,8 @@ async function submit(e){
   $('#go').disabled=true;
   try{const mv=await commit(out?'out':'in',p);
     toast(mv.qty===0?`Đã lưu mã ${mv.code} (chưa nhập số lượng). Tồn kho: ${mv.after}`:`${out?'Đã xuất':'Đã nhập'} ${mv.qty} × ${mv.code}. Tồn kho: ${mv.after}`+(debtOf(mv)?` · ${mv.cust} nợ ${fmt(debtOf(mv))} VND`:''));
-    {const kk=pkey(mv.code,S.cat),src=S.img;if(src&&!(S.imgs||{})[kk])saveImgFull(kk,src)}
+    {const kk=pkey(mv.code,S.cat);let src=null;try{if(S.im)src=rotC(S.im,S.rot>0?S.rot:0,2000).toDataURL('image/jpeg',.92)}catch(e){}src=src||S.img;/* ảnh gốc đầy đủ từ camera, không dùng ảnh xem trước nhỏ */
+     if(src){if(!(S.imgs||{})[kk])saveImgFull(kk,src);else bigImg(kk).then(b=>{if(!b||b.length<60000)saveImgFull(kk,src)})}}
     S.cands=[];S.img=null;drawForm();
   }catch(err){toast(err.message||'Lưu không được, thử lại');live()}
 }
@@ -1221,7 +1222,8 @@ function quickIn(k){const p=S.prods[k];if(!p)return;const M=$('#menu'),lr=lastRa
   try{M.showModal()}catch(e){M.setAttribute('open','')}setTimeout(()=>{try{$('#qq').focus()}catch(e){}},100)}
 /* chạm vào ảnh hàng: xem ảnh to */
 document.addEventListener('click',e=>{const im=e.target.closest('img.thumb');if(!im)return;e.stopPropagation();e.preventDefault();
-  const V=$('#viewer'),vi=$('#vimg'),ik=im.dataset.ik;vi.src=im.src;vi.style.filter=ik?'blur(1px)':'';if(ik)bigImg(ik).then(b=>{if(b&&V.open){vi.src=b}vi.style.filter=''});try{V.showModal()}catch(err){V.setAttribute('open','')}},true);
+  const V=$('#viewer'),vi=$('#vimg'),ik=im.dataset.ik,vn=$('#vnote');vi.src=im.src;vi.style.filter=ik?'blur(1px)':'';vn.hidden=true;
+    if(ik)bigImg(ik).then(b=>{if(b&&V.open&&b.length>=60000){vi.src=b}else if(V.open){vn.hidden=false}vi.style.filter=''});try{V.showModal()}catch(err){V.setAttribute('open','')}},true);
 $('#viewer').onclick=()=>$('#viewer').close();
 /* sửa hoặc xoá một lần nhập/xuất đã ghi sai */
 function editMove(id){const m=S.moves.find(x=>x.id===id);if(!m)return;const p=S.prods[m.key]||{qty:0,code:m.code},isIn=m.type==='in',M=$('#menu');
@@ -1617,7 +1619,7 @@ function attachSug(inp,src){if(!inp||inp.dataset.sug)return;inp.dataset.sug=1;in
     inp.dispatchEvent(new Event('input',{bubbles:true}));box.hidden=true;inp.dispatchEvent(new Event('change',{bubbles:true}));inp.blur()})}
 attachSug($('#q'),sugCodes);attachSug($('#q2'),sugCodes);
 /* ---------- thông báo ra điện thoại ---------- */
-const APPV='6.7';/* số phiên bản phần mềm */
+const APPV='6.8';/* số phiên bản phần mềm */
 {let v=APPV;try{if(window.NativeApp&&window.NativeApp.version)v=window.NativeApp.version()||APPV}catch(e){}const el=document.getElementById('ver');if(el)el.textContent='v'+v}
 const NN={ready:false,seen:new Set(),debt:{},n:0};
 function notify(title,text){try{if(window.NativeNotify)window.NativeNotify.show(100+(NN.n++%400),title,text)}catch(e){}}
