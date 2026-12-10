@@ -302,6 +302,7 @@ dialog::backdrop{background:#0008}
 .box span{position:absolute;left:0;right:0;top:-34px;text-align:center;font-weight:700;font-size:15px;text-shadow:0 1px 3px #000}
 .sres{position:absolute;left:12px;right:12px;bottom:14px;text-align:center;font-size:16px;font-weight:600;text-shadow:0 1px 3px #000}
 .sres b{font-family:"Roboto Mono",monospace;font-size:22px}
+.chip.al{background:var(--bg);border-style:dashed;font-weight:600}
 .sbar{display:flex;gap:10px;padding:12px 12px calc(12px + env(safe-area-inset-bottom));background:#000}
 .sbar button{flex:1;min-height:54px;border-radius:12px;border:1.5px solid #fff6;background:#1b1e1c;color:#fff;font-weight:700;font-size:16px}
 .sbar .big{flex:1.4;background:var(--in);border-color:var(--in)}
@@ -310,7 +311,7 @@ dialog::backdrop{background:#0008}
   <div class="vw"><video id="vid" playsinline muted autoplay></video>
     <div class="box" id="box"><span>Đưa dòng MÃ SỐ vào khung</span></div>
     <div class="sres" id="sres">Đang mở camera…</div></div>
-  <div class="sbar"><button type="button" id="sClose">Đóng</button><button type="button" id="sTorch" hidden>Đèn</button><button type="button" id="sShot" class="big">Chụp &amp; đọc mã</button></div>
+  <div class="sbar"><button type="button" id="sClose">Đóng</button><button type="button" id="sTorch" hidden>Đèn</button><button type="button" id="sAll">Quét cả nhãn</button><button type="button" id="sShot" class="big">Chụp &amp; đọc mã</button></div>
 </div>
 <style>
 #menu{width:min(420px,94vw);margin:auto auto 12px;border:0;border-radius:16px;padding:0;background:var(--card);color:var(--ink)}
@@ -683,7 +684,7 @@ function drawForm(){S.catNeed=false;S.pay='ok';
       <label class="pick" for="file">hoặc chọn ảnh có sẵn</label>
       <input id="file" type="file" accept="image/*" hidden>
       <p class="sub" id="rs">${S.busy?'<span class="busy"></span>Đang đọc mã trên nhãn…':(S.cands.length?'Chạm vào mã đúng để điền:':'Bấm Quét mã, đưa dòng mã số vào khung, app tự đọc và điền. Có thể gõ mã bằng tay bên dưới.')}</p>
-      <div class="chips" id="chips">${S.cands.map((c,i)=>`<button type="button" class="chip code" data-i="${i}">${esc(c.code)}<small>${esc([c.brand,c.name,c.qty?('SL nhãn: '+c.qty):''].filter(Boolean).join(' · '))}${c.known?' · đã có trong kho':''}</small></button>`).join('')}</div>
+      <div class="chips" id="chips">${S.cands.map((c,i)=>`<button type="button" class="chip code" data-i="${i}">${esc(c.code)}<small>${esc([c.brand,c.name,c.qty?('SL nhãn: '+c.qty):''].filter(Boolean).join(' · '))}${c.known?' · đã có trong kho':''}</small></button>`).join('')}</div><div id="alls" hidden></div>
     </div></div>
   <form class="f" id="frm" autocomplete="off">
     <div class="full"><label>Danh mục ${out?'xuất':'nhập'}</label><div class="cats" id="fcat">${CATS.map(([c,n])=>`<button type="button" class="cat fc2 c${c}" data-cat="${c}" aria-pressed="${c===S.cat}"><span class="cn" data-cn="${c}">${catNum(c)}</span>${n}</button>`).join('')}</div></div>
@@ -706,6 +707,7 @@ function drawForm(){S.catNeed=false;S.pay='ok';
   $('#scanB').onclick=openScan;
   const rb=$('#rot');if(rb)rb.onclick=()=>{if(S.im&&!S.busy)recog(S.im,(S.rot+90)%360,true)};
   $('#chips').onclick=e=>{const b=e.target.closest('.chip');if(b)pick(S.cands[+b.dataset.i])};
+  $('#alls').onclick=e=>{const b=e.target.closest('[data-t]');if(b){pick({code:b.dataset.t});const c=$('#fc');if(c){c.value=b.dataset.t;c.dispatchEvent(new Event('change'))}}};drawAlls();
   ['fc','fq','fp','fs'].forEach(id=>{const el=$('#'+id);if(el)el.addEventListener('input',live)});
   attachSug($('#fc'),sugCodes);attachSug($('#fk'),sugCusts);
   $('#fc').addEventListener('input',()=>{if(S.catNeed){S.catNeed=false;setCat(S.cat)}});
@@ -795,7 +797,7 @@ async function submit(e){
     toast(mv.qty===0?`Đã lưu mã ${mv.code} (chưa nhập số lượng). Tồn kho: ${mv.after}`:`${out?'Đã xuất':'Đã nhập'} ${mv.qty} × ${mv.code}. Tồn kho: ${mv.after}`+(debtOf(mv)?` · ${mv.cust} nợ ${fmt(debtOf(mv))} VND`:''));
     {const kk=pkey(mv.code,S.cat);let src=null;try{if(S.im)src=rotC(S.im,S.rot>0?S.rot:0,2000).toDataURL('image/jpeg',.92)}catch(e){}src=src||S.img;/* ảnh gốc đầy đủ từ camera, không dùng ảnh xem trước nhỏ */
      if(src){if(!(S.imgs||{})[kk])saveImgFull(kk,src);else bigImg(kk).then(b=>{if(!b||b.length<60000)saveImgFull(kk,src)})}}
-    S.cands=[];S.img=null;drawForm();
+    S.cands=[];S.alls=[];S.img=null;drawForm();
   }catch(err){toast(err.message||'Lưu không được, thử lại');live()}
 }
 
@@ -832,15 +834,23 @@ function merge(pool,list){for(const c of list){const k=key(c.code),o=pool[k];
 function rotC(im,rot,m){const [W0,H0]=dims(im),sc=Math.min(1,m/Math.max(W0,H0)),w=Math.round(W0*sc),h=Math.round(H0*sc),sw=rot%180!==0;
   const c=document.createElement('canvas');c.width=sw?h:w;c.height=sw?w:h;const g=c.getContext('2d');g.translate(c.width/2,c.height/2);g.rotate(rot*Math.PI/180);g.drawImage(im,-w/2,-h/2,w,h);return c}
 async function readOnce(w,im,rot,psm,mode){const t0=performance.now();
-  if(NOCR){const txt=await nread(rotC(im,rot,1600));window.__ocr=(window.__ocr||'')+'\n#'+rot+' '+Math.round(performance.now()-t0)+'ms\n'+txt;return parse(txt.split('\n').filter(Boolean),txt)}
+  if(NOCR){const txt=await nread(rotC(im,rot,1600));addAlls(txt);window.__ocr=(window.__ocr||'')+'\n#'+rot+' '+Math.round(performance.now()-t0)+'ms\n'+txt;return parse(txt.split('\n').filter(Boolean),txt)}
   await w.setParameters({tessedit_pageseg_mode:psm||'11'});
   let src;if(mode==='ada'){const c=rotC(im,rot,2400),[cw,ch]=[c.width,c.height];src=bw(c,Math.round(1400*cw/Math.max(cw,ch)),'ada',0)}else src=prep(im,rot);
   const r=await limit(w.recognize(src),45000);const txt=(r.data&&r.data.text)||'';
-  window.__ocr=(window.__ocr||'')+'\n#'+(psm||'11')+'/'+rot+'/'+(mode||'g')+' '+Math.round(performance.now()-t0)+'ms\n'+txt;return parse(txt.split('\n').filter(Boolean),txt)}
+  addAlls(txt);window.__ocr=(window.__ocr||'')+'\n#'+(psm||'11')+'/'+rot+'/'+(mode||'g')+' '+Math.round(performance.now()-t0)+'ms\n'+txt;return parse(txt.split('\n').filter(Boolean),txt)}
 function thumb(im,rot){const [W0,H0]=dims(im);const sc=Math.min(1,600/Math.max(W0,H0)),w=Math.round(W0*sc),h=Math.round(H0*sc);
   const c=document.createElement('canvas'),sw=rot%180!==0;c.width=sw?h:w;c.height=sw?w:h;const g=c.getContext('2d');
   g.translate(c.width/2,c.height/2);g.rotate(rot*Math.PI/180);g.drawImage(im,-w/2,-h/2,w,h);return c.toDataURL('image/jpeg',.7)}
-function drawChips(){const C=$('#chips');if(!C)return;const cur=key(($('#fc')||{}).value||'');
+/* mọi chữ/số đọc được trên nhãn, để chọn khi gợi ý mã chưa đúng */
+function addAlls(txt){S.alls=S.alls||[];const have=new Set(S.alls.map(key));const push=t=>{t=t.trim().replace(/\s+/g,' ').replace(/^[^0-9A-Za-z]+|[^0-9A-Za-z]+$/g,'');const k=key(t);
+    if(!t||k.length<4||k.length>20||/^(QTY|SL|NO)\b/i.test(t)||!/\d/.test(k)||have.has(k)||/[\u3400-\u9fff\uac00-\ud7af]/.test(t))return;have.add(k);S.alls.push(t)};
+  for(const l of String(txt||'').split('\n')){if(/^#\d/.test(l))continue;push(l);const w=l.split(/[\s:;,()\/]+/).filter(Boolean);w.forEach(push);
+    for(let i=0;i+1<w.length;i++)if(/\d/.test(w[i])&&/\d/.test(w[i+1]))push(w[i]+' '+w[i+1])}
+  if(S.alls.length>40)S.alls.length=40;drawAlls()}
+function drawAlls(){const A=$('#alls');if(!A)return;const ck=new Set((S.cands||[]).map(c=>key(c.code))),L=(S.alls||[]).filter(t=>!ck.has(key(t)));
+  A.hidden=!L.length;A.innerHTML=L.length?'<p class="sub" style="margin:8px 0 4px">Tất cả chữ số đọc được trên nhãn – chạm để dùng làm mã:</p><div class="chips">'+L.map(t=>`<button type="button" class="chip code al" data-t="${esc(t)}">${esc(t)}</button>`).join('')+'</div>':''}
+function drawChips(){const C=$('#chips');if(!C)return;setTimeout(drawAlls,0);const cur=key(($('#fc')||{}).value||'');
   C.innerHTML=S.cands.map((c,i)=>`<button type="button" class="chip code${key(c.code)===cur?' on':''}" data-i="${i}">${esc(c.code)}<small>${esc([c.brand,c.name,c.qty?('SL nhãn: '+c.qty):''].filter(Boolean).join(' · '))}${c.known?' · đã có trong kho':''}</small></button>`).join('')}
 function showRot(rot){if(S.rot===rot)return;S.rot=rot;S.img=thumb(S.im,rot);const i=document.querySelector('#ph img');if(i)i.src=S.img}
 async function fromFile(f){
@@ -857,7 +867,7 @@ function orient(im){const [W0,H0]=dims(im),k=320/Math.max(W0,H0),w=Math.max(8,Ma
   rv/=h;cv/=w;window.__or=[rv,cv];return cv>rv*1.3?90:0}
 async function recog(im,r0,manual){
   if(!manual&&r0===0)r0=orient(im);
-  const my=++job;S.cands=[];S.busy=true;window.__ocr='';S.rot=-1;showRot(r0);
+  const my=++job;S.cands=[];S.alls=[];S.busy=true;window.__ocr='';S.rot=-1;showRot(r0);
   try{drawForm();$('#rs').innerHTML='<span class="busy"></span>'+(W||NOCR?'Đang đọc mã…':'Đang chuẩn bị bộ đọc chữ…');
     const w=await ocrWorker();if(my!==job)return;
     const tag=(list,rot)=>list.map(c=>Object.assign(c,{rot}));
@@ -941,7 +951,7 @@ function sharp(c){try{const w=Math.min(320,c.width),h=Math.round(c.height*w/c.wi
   const d=x.getImageData(0,0,w,h).data;let s=0,n=0;for(let yy=1;yy<h-1;yy+=2)for(let xx=1;xx<w-1;xx+=2){const i=(yy*w+xx)*4,g=d[i]+d[i+1]+d[i+2],l=d[i-4]+d[i-3]+d[i-2],u=d[i-w*4]+d[i-w*4+1]+d[i-w*4+2];s+=Math.abs(g-l)+Math.abs(g-u);n++}return s/n}catch(e){return 0}}
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 /* đọc khung rõ nhất 2 lần (gốc + phóng to) và thêm 1 khung khác, mã nào được đọc ra nhiều lần thì chọn */
-async function quickVote(c1,c2){if(!NOCR)return quick(c1);const P=t=>parse(t.split('\n').filter(Boolean),t),V={};
+async function quickVote(c1,c2){if(!NOCR)return quick(c1);const P=t=>{addAlls(t);return parse(t.split('\n').filter(Boolean),t)},V={};
   const add=g=>{g.forEach((x,i)=>{const k=key(x.code);if(!V[k])V[k]=Object.assign({},x,{votes:0,best:0});V[k].votes++;V[k].best=Math.max(V[k].best,x.score-i*5)})};
   const up=c=>{const t=document.createElement('canvas'),f=Math.min(2,2400/Math.max(c.width,c.height));t.width=Math.round(c.width*f);t.height=Math.round(c.height*f);const x=t.getContext('2d');x.imageSmoothingQuality='high';x.drawImage(c,0,0,t.width,t.height);return t};
   try{add(P(await nread(c1)))}catch(e){}try{add(P(await nread(up(c1))))}catch(e){}if(c2)try{add(P(await nread(c2)))}catch(e){}
@@ -956,18 +966,21 @@ async function quick(crop){/* đọc nhanh chỉ dòng mã trong khung */
   return []}
 $('#sShot').onclick=async()=>{const fr=[];for(let i=0;i<3;i++){const c=grab(),f=grab(true);if(f)fr.push([c,f,c?sharp(c):0]);if(i<2)await sleep(140)}
   if(!fr.length)return;fr.sort((a,b)=>b[2]-a[2]);const crop=fr[0][0],full=fr[0][1],crop2=fr[1]&&fr[1][0];
-  closeScan();const my=++job;S.im=full;S.rot=-1;showRot(0);S.cands=[];S.busy=true;drawForm();
+  closeScan();const my=++job;S.im=full;S.rot=-1;showRot(0);S.cands=[];S.alls=[];S.busy=true;drawForm();
   $('#rs').innerHTML='<span class="busy"></span>Đang đọc mã trong khung…';
   let got=[];try{if(crop)got=await quickVote(crop,crop2)}catch(e){}
   if(my!==job)return;
   if(got.length){S.cands=got.map(x=>Object.assign(x,{rot:0}));S.busy=false;drawForm();pick(S.cands[0]);
     /* đọc thêm toàn bộ nhãn (ngoài khung) để gợi ý thêm mã, không đổi mã đang chọn */
-    if(NOCR)(async()=>{try{const t=await nread(rotC(full,0,2400));if(my!==job)return;const more=parse(t.split('\n').filter(Boolean),t);let n=0;
+    if(NOCR)(async()=>{try{const t=await nread(rotC(full,0,2400));if(my!==job)return;addAlls(t);const more=parse(t.split('\n').filter(Boolean),t);let n=0;
       for(const x of more)if(!S.cands.some(c=>key(c.code)===key(x.code))){S.cands.push(Object.assign(x,{rot:0}));n++}
       if(n){drawChips();const r=$('#rs');if(r)r.textContent='Đã đọc toàn bộ nhãn: '+S.cands.length+' mã gợi ý. Chạm vào mã đúng nếu cần đổi.'}}catch(e){}})();
     try{navigator.vibrate&&navigator.vibrate(60)}catch(e){}
     $('#rs').textContent='Đã đọc mã trong khung. Nếu sai, chạm mã khác hoặc bấm “Xoay ảnh” để đọc cả ảnh.';return}
   recog(full,0,false)};
+/* quét cả nhãn: đọc toàn bộ ảnh (không chỉ trong khung), gợi ý mọi mã tìm thấy */
+$('#sAll').onclick=async()=>{const fr=[];for(let i=0;i<3;i++){const f=grab(true);if(f)fr.push([f,sharp(f)]);if(i<2)await sleep(140)}if(!fr.length)return;
+  fr.sort((a,b)=>b[1]-a[1]);closeScan();S.im=fr[0][0];S.alls=[];recog(fr[0][0],0,false)};
 $('#sTorch').onclick=async()=>{try{const tr=SC.stream.getVideoTracks()[0];SC.torch=!SC.torch;await tr.applyConstraints({advanced:[{torch:SC.torch}]});$('#sTorch').textContent=SC.torch?'Tắt đèn':'Đèn'}catch(e){}};
 
 /* tách mã hàng từ chữ đọc được */
@@ -1593,7 +1606,7 @@ async function custBook(ym,only){const X=await loadXlsx(),wb=X.utils.book_new(),
 function setTab(t){
   S.tab=t;document.querySelectorAll('.tabs button').forEach(b=>b.setAttribute('aria-selected',b.dataset.t===t));
   $('#pIn').hidden=!(t==='in'||t==='out');$('#pStock').hidden=t!=='stock';$('#pLog').hidden=t!=='log';$('#pCust').hidden=t!=='cust';
-  if(t==='in'||t==='out'){S.cands=[];S.img=null;S.im=null;drawForm()}
+  if(t==='in'||t==='out'){S.cands=[];S.alls=[];S.img=null;S.im=null;drawForm()}
 }
 document.querySelector('.tabs').onclick=e=>{const b=e.target.closest('button');if(b)setTab(b.dataset.t)};
 /* mã đã tìm trước đó: hiện lại dưới thanh tìm kiếm */
@@ -1630,7 +1643,7 @@ function attachSug(inp,src){if(!inp||inp.dataset.sug)return;inp.dataset.sug=1;in
     inp.dispatchEvent(new Event('input',{bubbles:true}));box.hidden=true;inp.dispatchEvent(new Event('change',{bubbles:true}));inp.blur()})}
 attachSug($('#q'),sugCodes);attachSug($('#q2'),sugCodes);
 /* ---------- thông báo ra điện thoại ---------- */
-const APPV='6.9';/* số phiên bản phần mềm */
+const APPV='7.0';/* số phiên bản phần mềm */
 {let v=APPV;try{if(window.NativeApp&&window.NativeApp.version)v=window.NativeApp.version()||APPV}catch(e){}const el=document.getElementById('ver');if(el)el.textContent='v'+v}
 const NN={ready:false,seen:new Set(),debt:{},n:0};
 function notify(title,text){try{if(window.NativeNotify)window.NativeNotify.show(100+(NN.n++%400),title,text)}catch(e){}}
