@@ -1185,7 +1185,7 @@ function stats(){
 function openDetail(k){
   const p=S.prods[k];if(!p)return;const D=$('#dlg');
   const ms=S.moves.filter(m=>m.key===k).slice(0,100);
-  D.innerHTML=`<div class="dh"><div><h2 class="code">${esc(p.code)}</h2>${catTag(k)}<div class="n" style="color:var(--mut)">Tồn kho: <b style="color:var(--ink);font-size:20px">${fmt(p.qty)}</b> cái · cập nhật ${esc(tm(p.updated))}</div></div><button class="x" data-a="close" aria-label="Đóng">×</button></div>
+  D.innerHTML=`<div class="dh"><div><h2 class="code">${esc(p.code)}</h2>${catTag(k)}<div style="font-weight:700;margin:2px 0">${esc(p.name||'Chưa có tên')}${p.brand?' · '+esc(p.brand):''}</div><button type="button" class="ghost" data-a="ren" style="min-height:36px;padding:0 12px;font-size:14px;margin:4px 0">✎ Sửa tên / mã hàng</button><div class="n" style="color:var(--mut)">Tồn kho: <b style="color:var(--ink);font-size:20px">${fmt(p.qty)}</b> cái · cập nhật ${esc(tm(p.updated))}</div></div><button class="x" data-a="close" aria-label="Đóng">×</button></div>
   <div class="db">
     <div class="prow">${imgTag(k).replace('class="thumb"','class="thumb" style="width:110px;height:110px"')}<div style="display:grid;gap:8px"><label class="ghost" for="dimg" style="display:grid;place-items:center;padding:0 12px;margin:0;font-weight:600">Chụp / đổi ảnh hàng</label>
       <input id="dimg" type="file" accept="image/*" hidden>${(S.imgs||{})[k]?'<button class="ghost del" data-a="noimg">Xoá ảnh</button>':''}</div></div>
@@ -1199,6 +1199,7 @@ function openDetail(k){
   </div>`;
   $('#dimg').onchange=ev=>{const f=ev.target.files[0];if(!f)return;const r=new FileReader();r.onload=()=>saveImgFull(k,r.result,()=>{toast('Đã lưu ảnh');openDetail(k)});r.readAsDataURL(f)};
   D.onclick=async e=>{const a=e.target.closest('[data-a]');if(!a){const li=e.target.closest('li[data-id]');if(li&&!LP.fired)editMove(li.dataset.id);return}const act=a.dataset.a;
+    if(act==='ren'){prodMenu(k);setTimeout(()=>{const b=document.querySelector('#menu [data-m=edit]');if(b)b.click()},30);return}
     if(act==='close')D.close();
     if(act==='noimg'){setImg(k,null);openDetail(k);return}
     if(act==='save'){await saveProd(k,{name:$('#dn').value.trim(),brand:$('#dbr').value.trim(),price:numY($('#dp').value),sell:num($('#dsl').value)});toast('Đã lưu');D.close()}
@@ -1711,7 +1712,7 @@ function attachSug(inp,src){if(!inp||inp.dataset.sug)return;inp.dataset.sug=1;in
     inp.dispatchEvent(new Event('input',{bubbles:true}));box.hidden=true;inp.dispatchEvent(new Event('change',{bubbles:true}));inp.blur()})}
 attachSug($('#q'),sugCodes);attachSug($('#q2'),sugCodes);
 /* ---------- thông báo ra điện thoại ---------- */
-const APPV='7.6';/* số phiên bản phần mềm */
+const APPV='7.7';/* số phiên bản phần mềm */
 {let v=APPV;try{if(window.NativeApp&&window.NativeApp.version)v=window.NativeApp.version()||APPV}catch(e){}const el=document.getElementById('ver');if(el)el.textContent='v'+v}
 const NN={ready:false,seen:new Set(),debt:{},n:0};
 function notify(title,text){try{if(window.NativeNotify)window.NativeNotify.show(100+(NN.n++%400),title,text)}catch(e){}}
