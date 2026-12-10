@@ -19,6 +19,11 @@ import com.google.mlkit.vision.text.TextRecognition;
 import com.google.mlkit.vision.text.TextRecognizer;
 import com.google.mlkit.vision.text.chinese.ChineseTextRecognizerOptions;
 import org.json.JSONObject;
+import com.google.mlkit.common.model.DownloadConditions;
+import com.google.mlkit.nl.translate.TranslateLanguage;
+import com.google.mlkit.nl.translate.Translation;
+import com.google.mlkit.nl.translate.Translator;
+import com.google.mlkit.nl.translate.TranslatorOptions;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -51,6 +56,37 @@ public class MainActivity extends Activity {
     static boolean alive = false;
 
     /** Trang web hỏi: app vừa được mở lại sau khi tắt hẳn? (để tự đăng xuất) */
+    /** dịch chữ trên nhãn sang tiếng Việt bằng ML Kit (tải gói ngôn ngữ một lần, sau đó dịch không cần mạng) */
+    private final Map<String, Translator> trs = new HashMap<>();
+    private Translator tr(String src) {
+        Translator t = trs.get(src);
+        if (t == null) {
+            t = Translation.getClient(new TranslatorOptions.Builder()
+                .setSourceLanguage("zh".equals(src) ? TranslateLanguage.CHINESE : TranslateLanguage.ENGLISH)
+                .setTargetLanguage(TranslateLanguage.VIETNAMESE).build());
+            trs.put(src, t);
+        }
+        return t;
+    }
+    private void trDone(String id, JSONObject o) {
+        final String js = "window.__trDone&&window.__trDone(" + JSONObject.quote(id) + "," + o.toString() + ")";
+        runOnUiThread(() -> { if (web != null) web.evaluateJavascript(js, null); });
+    }
+    public class TranslateBridge {
+        @JavascriptInterface public boolean ready() { return true; }
+        @JavascriptInterface
+        public void translate(final String id, final String text, final String src) {
+            try {
+                final Translator t = tr(src);
+                t.downloadModelIfNeeded(new DownloadConditions.Builder().build())
+                 .addOnSuccessListener(v -> t.translate(text)
+                     .addOnSuccessListener(r -> { try { JSONObject o = new JSONObject(); o.put("text", r); trDone(id, o); } catch (Exception e) { } })
+                     .addOnFailureListener(e -> { try { JSONObject o = new JSONObject(); o.put("error", String.valueOf(e.getMessage())); trDone(id, o); } catch (Exception x) { } }))
+                 .addOnFailureListener(e -> { try { JSONObject o = new JSONObject(); o.put("error", "model:" + e.getMessage()); trDone(id, o); } catch (Exception x) { } });
+            } catch (Exception e) { try { JSONObject o = new JSONObject(); o.put("error", String.valueOf(e.getMessage())); trDone(id, o); } catch (Exception x) { } }
+        }
+    }
+
     public class NotifyBridge {
         @JavascriptInterface public void show(int id, String title, String text) { Notifier.show(MainActivity.this, id, title, text); }
         @JavascriptInterface public void mail(String to, String subject, String body) {
@@ -127,6 +163,38 @@ public class MainActivity extends Activity {
                     } catch (Exception e) { }
                 }
                 return saved.isEmpty() ? name : saved;
+            } catch (Exception e) { return "ERR:" + e.getMessage(); }
+        }
+        /** lưu file sao lưu vào thư mục riêng Download/KhoPhuTung, giữ 40 file mới nhất */
+        @JavascriptInterface
+        public String keepIn(String folder, String name, String b64, String mime) {
+            try {
+                name = name.replaceAll("[^A-Za-z0-9._-]", "_");
+                folder = folder.replaceAll("[^A-Za-z0-9_-]", "");
+                byte[] data = Base64.decode(b64, Base64.DEFAULT);
+                File dir = new File(getCacheDir(), "export"); dir.mkdirs();
+                FileOutputStream o = new FileOutputStream(new File(dir, name)); o.write(data); o.close();
+                if (Build.VERSION.SDK_INT >= 29) {
+                    ContentValues v = new ContentValues();
+                    v.put(MediaStore.MediaColumns.DISPLAY_NAME, name);
+                    v.put(MediaStore.MediaColumns.MIME_TYPE, mime);
+                    v.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/" + folder);
+                    Uri u = getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, v);
+                    if (u == null) return "ERR:insert";
+                    OutputStream os = getContentResolver().openOutputStream(u); os.write(data); os.close();
+                    try {
+                        android.database.Cursor c = getContentResolver().query(MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+                            new String[]{ MediaStore.MediaColumns._ID },
+                            MediaStore.MediaColumns.RELATIVE_PATH + " LIKE ? AND " + MediaStore.MediaColumns.DISPLAY_NAME + " LIKE ?",
+                            new String[]{ Environment.DIRECTORY_DOWNLOADS + "/" + folder + "%", "Sao-luu-kho-%" },
+                            MediaStore.MediaColumns.DATE_ADDED + " DESC");
+                        if (c != null) { int i = 0; while (c.moveToNext()) { if (++i > 40) getContentResolver().delete(android.content.ContentUris.withAppendedId(MediaStore.Downloads.EXTERNAL_CONTENT_URI, c.getLong(0)), null, null); } c.close(); }
+                    } catch (Exception e) { }
+                    return "Download/" + folder + "/" + name;
+                }
+                File d2 = new File(getExternalFilesDir(null), folder); d2.mkdirs();
+                FileOutputStream o2 = new FileOutputStream(new File(d2, name)); o2.write(data); o2.close();
+                return d2.getAbsolutePath() + "/" + name;
             } catch (Exception e) { return "ERR:" + e.getMessage(); }
         }
         /** mở email gửi tới địa chỉ cho sẵn, đính kèm các file đã lưu bằng keep() */
@@ -256,6 +324,7 @@ public class MainActivity extends Activity {
         web.addJavascriptInterface(new HttpBridge(), "NativeHttp");
         web.addJavascriptInterface(new AppBridge(), "NativeApp");
         web.addJavascriptInterface(new NotifyBridge(), "NativeNotify");
+        web.addJavascriptInterface(new TranslateBridge(), "NativeTr");
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);

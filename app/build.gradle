@@ -8,8 +8,8 @@ android {
         applicationId "com.khophutung.app"
         minSdkVersion 24
         targetSdkVersion 34
-        versionCode 60
-        versionName "7.0"
+        versionCode 61
+        versionName "7.1"
     }
 
 
@@ -29,4 +29,6 @@ android {
 dependencies {
     // Google ML Kit đọc chữ trên máy (mô hình tiếng Trung đọc được cả chữ Latin và số)
     implementation 'com.google.mlkit:text-recognition-chinese:16.0.1'
+    // Dịch chữ trên nhãn (tiếng Trung / tiếng Anh -> tiếng Việt) ngay trên máy
+    implementation 'com.google.mlkit:translate:17.0.3'
 }

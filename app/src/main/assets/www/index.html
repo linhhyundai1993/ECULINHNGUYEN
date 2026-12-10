@@ -302,6 +302,7 @@ dialog::backdrop{background:#0008}
 .box span{position:absolute;left:0;right:0;top:-34px;text-align:center;font-weight:700;font-size:15px;text-shadow:0 1px 3px #000}
 .sres{position:absolute;left:12px;right:12px;bottom:14px;text-align:center;font-size:16px;font-weight:600;text-shadow:0 1px 3px #000}
 .sres b{font-family:"Roboto Mono",monospace;font-size:22px}
+.trr{border:1px solid var(--rule);border-radius:10px;padding:8px 10px;margin:6px 0;background:var(--card)}.tro{font-size:13px;color:var(--mut);overflow-wrap:anywhere}.trv{display:block;width:100%;text-align:left;border:0;background:none;padding:4px 0 0;font:inherit;font-weight:700;color:var(--in)}.trg{font-size:12px;color:var(--mut);margin-top:3px}
 .chip.al{background:var(--bg);border-style:dashed;font-weight:600}
 .sbar{display:flex;gap:10px;padding:12px 12px calc(12px + env(safe-area-inset-bottom));background:#000}
 .sbar button{flex:1;min-height:54px;border-radius:12px;border:1.5px solid #fff6;background:#1b1e1c;color:#fff;font-weight:700;font-size:16px}
@@ -560,10 +561,19 @@ async function makeBackup(){const d=new Date(),tag=pad2(d.getDate())+'-'+pad2(d.
     const a3=[['SAO LƯU KHO – CÔNG NỢ KHÁCH HÀNG'],[],[],['Khách hàng','Số lần mua','Tổng mua (VND)','Đã trả (VND)','Còn nợ (VND)','Nợ từ ngày']].concat(Object.values(C).sort((x,y)=>y.debt-x.debt).map(c=>[c.name,c.ms.length,c.tot,c.paid,c.debt,c.since?dmy(c.since):'']));
     X.utils.book_append_sheet(wb,X.utils.aoa_to_sheet(a3),'Công nợ');for(const n of wb.SheetNames)prettify(X,wb.Sheets[n]);xb=X.write(wb,{bookType:'xlsx',type:'base64'})}catch(e){}
   let where='';
-  if(window.NativeFile&&window.NativeFile.keep){where=String(window.NativeFile.keep(jn,jb,'application/json')||'');if(xb)window.NativeFile.keep(xn,xb,'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');where=where.replace(/\/[^/]*$/,'')}
+  if(window.NativeFile&&window.NativeFile.keepIn){where=String(window.NativeFile.keepIn('KhoPhuTung',jn,jb,'application/json')||'');if(xb)window.NativeFile.keepIn('KhoPhuTung',xn,xb,'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');where=where.replace(/\/[^/]*$/,'')}
+  else if(window.NativeFile&&window.NativeFile.keep){where=String(window.NativeFile.keep(jn,jb,'application/json')||'');if(xb)window.NativeFile.keep(xn,xb,'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');where=where.replace(/\/[^/]*$/,'')}
   else{const dl=(n,b,t)=>{const a=document.createElement('a');a.href='data:'+t+';base64,'+b;a.download=n;document.body.appendChild(a);a.click();a.remove()};dl(jn,jb,'application/json');if(xb)dl(xn,xb,'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');where='Tải về'}
   LS.set('kho.lastBackup',{t:Date.now(),f:[jn,xn],where});return {jn,xn:xb?xn:'',where}}
-async function autoBackup(){const lb=LS.get('kho.lastBackup');if(lb&&Date.now()-lb.t<30*60000)return;try{const b=await makeBackup();notify('Đã tự lưu bản sao lưu','Không kết nối được máy chủ nên app đã lưu toàn bộ dữ liệu vào '+(b.where||'máy')+' ('+b.jn+'). Bấm "Gửi sao lưu" để gửi qua email.')}catch(e){}}
+/* lịch sao lưu: có kết nối -> 3 tiếng/lần; mất kết nối -> lưu ngay 1 lần, còn mất kết nối thì 1 tiếng/lần */
+const BK={bad:false,busy:false};
+async function backupTick(){if(!CL.on||BK.busy)return;const lb=LS.get('kho.lastBackup'),t=lb?lb.t:0,now=Date.now();
+  const bad=!syncOk()&&(SG.offline||(SG.bad&&now-SG.bad>60000));let why='';
+  if(bad){if(!BK.bad){BK.bad=true;if(now-t>10*60000)why='lost'}else if(now-t>=3600000)why='hour'}
+  else{BK.bad=false;if(now-t>=3*3600000)why='3h'}
+  if(!why)return;BK.busy=true;try{const b=await makeBackup();if(why!=='3h')notify(why==='lost'?'Mất kết nối – đã sao lưu kho':'Vẫn mất kết nối – đã sao lưu kho','Đã lưu toàn bộ dữ liệu vào '+(b.where||'máy')+'. Bấm "Gửi sao lưu" để gửi qua email.')}catch(e){}BK.busy=false}
+setInterval(backupTick,60000);setTimeout(backupTick,20000);
+async function autoBackup(){backupTick();return;const lb=LS.get('kho.lastBackup');if(lb&&Date.now()-lb.t<30*60000)return;try{const b=await makeBackup();notify('Đã tự lưu bản sao lưu','Không kết nối được máy chủ nên app đã lưu toàn bộ dữ liệu vào '+(b.where||'máy')+' ('+b.jn+'). Bấm "Gửi sao lưu" để gửi qua email.')}catch(e){}}
 function backupBody(){const d=new Date(),C=Object.values(custData()),td=C.reduce((s,c)=>s+c.debt,0);
   return ['SAO LƯU DỮ LIỆU – APP KHO PHỤ TÙNG','','Tài khoản: '+CL.email,'Thời gian: '+dmy(d)+' '+d.toTimeString().slice(0,8),'Tình trạng máy chủ: '+(syncOk()?'đang đồng bộ tốt':(CL.why||netWhy())),'Thay đổi chưa gửi lên máy chủ: '+CL.out.length,
    'Số mã hàng: '+Object.keys(S.prods).length+' · Tổng tồn: '+fmt(Object.values(S.prods).reduce((s,p)=>s+(p.qty||0),0))+' cái · Lượt nhập/xuất: '+S.moves.length,'Khách còn nợ: '+C.filter(c=>c.debt>0).length+' · Tổng nợ: '+fmt(td)+' VND','',
@@ -684,7 +694,7 @@ function drawForm(){S.catNeed=false;S.pay='ok';
       <label class="pick" for="file">hoặc chọn ảnh có sẵn</label>
       <input id="file" type="file" accept="image/*" hidden>
       <p class="sub" id="rs">${S.busy?'<span class="busy"></span>Đang đọc mã trên nhãn…':(S.cands.length?'Chạm vào mã đúng để điền:':'Bấm Quét mã, đưa dòng mã số vào khung, app tự đọc và điền. Có thể gõ mã bằng tay bên dưới.')}</p>
-      <div class="chips" id="chips">${S.cands.map((c,i)=>`<button type="button" class="chip code" data-i="${i}">${esc(c.code)}<small>${esc([c.brand,c.name,c.qty?('SL nhãn: '+c.qty):''].filter(Boolean).join(' · '))}${c.known?' · đã có trong kho':''}</small></button>`).join('')}</div><div id="alls" hidden></div>
+      <div class="chips" id="chips">${S.cands.map((c,i)=>`<button type="button" class="chip code" data-i="${i}">${esc(c.code)}<small>${esc([c.brand,c.name,c.qty?('SL nhãn: '+c.qty):''].filter(Boolean).join(' · '))}${c.known?' · đã có trong kho':''}</small></button>`).join('')}</div><div id="alls" hidden></div><div id="trBox" hidden></div>
     </div></div>
   <form class="f" id="frm" autocomplete="off">
     <div class="full"><label>Danh mục ${out?'xuất':'nhập'}</label><div class="cats" id="fcat">${CATS.map(([c,n])=>`<button type="button" class="cat fc2 c${c}" data-cat="${c}" aria-pressed="${c===S.cat}"><span class="cn" data-cn="${c}">${catNum(c)}</span>${n}</button>`).join('')}</div></div>
@@ -708,6 +718,7 @@ function drawForm(){S.catNeed=false;S.pay='ok';
   const rb=$('#rot');if(rb)rb.onclick=()=>{if(S.im&&!S.busy)recog(S.im,(S.rot+90)%360,true)};
   $('#chips').onclick=e=>{const b=e.target.closest('.chip');if(b)pick(S.cands[+b.dataset.i])};
   $('#alls').onclick=e=>{const b=e.target.closest('[data-t]');if(b){pick({code:b.dataset.t});const c=$('#fc');if(c){c.value=b.dataset.t;c.dispatchEvent(new Event('change'))}}};drawAlls();
+  $('#trBox').onclick=e=>{const b=e.target.closest('.trv');if(!b||!b.dataset.n)return;const n=$('#fn');if(n){n.value=b.dataset.n.charAt(0).toUpperCase()+b.dataset.n.slice(1);toast('Đã điền tên hàng: '+n.value)}};drawTr();
   ['fc','fq','fp','fs'].forEach(id=>{const el=$('#'+id);if(el)el.addEventListener('input',live)});
   attachSug($('#fc'),sugCodes);attachSug($('#fk'),sugCusts);
   $('#fc').addEventListener('input',()=>{if(S.catNeed){S.catNeed=false;setCat(S.cat)}});
@@ -797,7 +808,7 @@ async function submit(e){
     toast(mv.qty===0?`Đã lưu mã ${mv.code} (chưa nhập số lượng). Tồn kho: ${mv.after}`:`${out?'Đã xuất':'Đã nhập'} ${mv.qty} × ${mv.code}. Tồn kho: ${mv.after}`+(debtOf(mv)?` · ${mv.cust} nợ ${fmt(debtOf(mv))} VND`:''));
     {const kk=pkey(mv.code,S.cat);let src=null;try{if(S.im)src=rotC(S.im,S.rot>0?S.rot:0,2000).toDataURL('image/jpeg',.92)}catch(e){}src=src||S.img;/* ảnh gốc đầy đủ từ camera, không dùng ảnh xem trước nhỏ */
      if(src){if(!(S.imgs||{})[kk])saveImgFull(kk,src);else bigImg(kk).then(b=>{if(!b||b.length<60000)saveImgFull(kk,src)})}}
-    S.cands=[];S.alls=[];S.img=null;drawForm();
+    S.cands=[];S.alls=[];S.ltxt=[];S.img=null;drawForm();
   }catch(err){toast(err.message||'Lưu không được, thử lại');live()}
 }
 
@@ -843,7 +854,29 @@ function thumb(im,rot){const [W0,H0]=dims(im);const sc=Math.min(1,600/Math.max(W
   const c=document.createElement('canvas'),sw=rot%180!==0;c.width=sw?h:w;c.height=sw?w:h;const g=c.getContext('2d');
   g.translate(c.width/2,c.height/2);g.rotate(rot*Math.PI/180);g.drawImage(im,-w/2,-h/2,w,h);return c.toDataURL('image/jpeg',.7)}
 /* mọi chữ/số đọc được trên nhãn, để chọn khi gợi ý mã chưa đúng */
-function addAlls(txt){S.alls=S.alls||[];const have=new Set(S.alls.map(key));const push=t=>{t=t.trim().replace(/\s+/g,' ').replace(/^[^0-9A-Za-z]+|[^0-9A-Za-z]+$/g,'');const k=key(t);
+/* dịch chữ trên nhãn: từ điển phụ tùng (chính xác) + bộ dịch ML Kit trên máy (tiếng Trung / Anh -> Việt) */
+const GLOSS=[['高压油泵','bơm cao áp'],['高压泵','bơm cao áp'],['喷油器总成','cụm kim phun'],['喷油器','kim phun'],['喷油嘴','béc phun'],['喷嘴','béc phun'],['孔式','kiểu lỗ'],['共轨','common rail'],
+ ['传感器','cảm biến'],['压力','áp suất'],['温度','nhiệt độ'],['计量单元','van định lượng'],['计量阀','van định lượng'],['控制阀','van điều khiển'],['限压阀','van an toàn'],['泄压阀','van xả áp'],['阀片','lá van'],['阀','van'],
+ ['修理包','bộ sửa chữa'],['密封圈','gioăng'],['油封','phớt dầu'],['垫片','miếng đệm'],['滤清器','lọc'],['滤芯','lõi lọc'],['燃油','nhiên liệu'],['柴油','dầu diesel'],['机油','dầu máy'],['电脑板','hộp ECU'],['控制单元','bộ điều khiển (ECU)'],
+ ['原装','chính hãng'],['正品','hàng chính hãng'],['型号','mã / kiểu'],['零件号','mã phụ tùng'],['数量','số lượng'],['生产日期','ngày sản xuất'],['制造','sản xuất'],['中国制造','sản xuất tại Trung Quốc'],['电磁阀','van điện từ'],['柱塞','piston bơm'],['出油阀','van cao áp'],
+ ['INJECTOR','kim phun'],['NOZZLE','béc phun'],['PUMP','bơm'],['HIGH PRESSURE','cao áp'],['COMMON RAIL','common rail'],['VALVE','van'],['SENSOR','cảm biến'],['PRESSURE','áp suất'],['FILTER','lọc'],['ELEMENT','lõi'],['FUEL','nhiên liệu'],
+ ['OIL','dầu'],['ASSY','cụm'],['ASSEMBLY','cụm'],['KIT','bộ'],['REPAIR','sửa chữa'],['SEAL','phớt'],['GASKET','gioăng'],['GENUINE','chính hãng'],['PARTS','phụ tùng'],['PART NO','mã phụ tùng'],['METERING','định lượng'],['SUCTION CONTROL','van hút (SCV)'],
+ ['RELIEF','xả áp'],['CONTROL UNIT','bộ điều khiển'],['MADE IN','sản xuất tại'],['QTY','số lượng']];
+function gloss(t){const out=[];const U=String(t).toUpperCase();for(const [a,v] of GLOSS){if(U.includes(a.toUpperCase())&&!out.some(o=>o[1]===v))out.push([a,v])}return out}
+const TRP={},TRC={};let trN=0;
+window.__trDone=(id,r)=>{const p=TRP[id];if(!p)return;delete TRP[id];if(r&&r.error)p.rej(new Error(r.error));else p.res((r&&r.text)||'')};
+function trText(t){if(TRC[t])return Promise.resolve(TRC[t]);if(!window.NativeTr)return Promise.reject(new Error('no'));const id='t'+(++trN),src=/[\u3400-\u9fff]/.test(t)?'zh':'en';
+  return new Promise((res,rej)=>{TRP[id]={res:v=>{TRC[t]=v;res(v)},rej};try{window.NativeTr.translate(id,t,src)}catch(e){delete TRP[id];rej(e)}setTimeout(()=>{if(TRP[id]){delete TRP[id];rej(new Error('timeout'))}},90000)})}
+function labelLines(){const seen=new Set(),L=[];for(const l of (S.ltxt||[])){const t=l.trim();if(t.length<3||!/[A-Za-z\u3400-\u9fff]/.test(t)||seen.has(t))continue;if(/^(BOSCH|DENSO|DELPHI|SIEMENS|CONTINENTAL|HYUNDAI|KIA|TOYOTA|ISUZU|GENUINE PARTS|MADE IN [A-Z ]+|(QTY|数量)\s*[:：]?\s*\d*)$/i.test(t))continue;
+    if(/^[A-Z0-9 \-\/.]+$/.test(t)&&/\d/.test(t)&&!/[A-Z]{4,}/.test(t))continue;/* dòng chỉ là mã số */seen.add(t);L.push(t);if(L.length>=12)break}return L}
+let TRJ=0;
+async function drawTr(){const B=$('#trBox');if(!B)return;const L=labelLines();if(!L.length){B.hidden=true;return}B.hidden=false;const my=++TRJ;
+  const row=(t,v,g)=>`<div class="trr"><div class="tro">${esc(t)}</div><button type="button" class="trv" data-n="${esc(v||'')}">${v?esc(v):'<span class="busy"></span>đang dịch…'}</button>${g&&g.length?'<div class="trg">'+g.map(x=>esc(x[0])+' = <b>'+esc(x[1])+'</b>').join(' · ')+'</div>':''}</div>`;
+  const R=L.map(t=>[t,TRC[t]||'',gloss(t)]);
+  const paint=()=>{if(my!==TRJ)return;B.innerHTML='<p class="sub" style="margin:10px 0 4px">Chữ trên nhãn và bản dịch tiếng Việt – chạm bản dịch để điền vào Tên hàng:</p>'+R.map(r=>row(r[0],r[1],r[2])).join('')};paint();
+  if(!window.NativeTr){R.forEach(r=>{if(!r[1])r[1]=r[2].map(x=>x[1]).join(' ')||'(cần app Android để dịch)'});paint();return}
+  for(const r of R){if(r[1])continue;try{r[1]=await trText(r[0])}catch(e){r[1]=r[2].map(x=>x[1]).join(' ')||'(chưa dịch được – cần mạng lần đầu để tải gói dịch)'}paint()}}
+function addAlls(txt){S.ltxt=(S.ltxt||[]).concat(String(txt||'').split('\n').filter(l=>l&&!/^#\d/.test(l)));clearTimeout(addAlls.t);addAlls.t=setTimeout(drawTr,400);S.alls=S.alls||[];const have=new Set(S.alls.map(key));const push=t=>{t=t.trim().replace(/\s+/g,' ').replace(/^[^0-9A-Za-z]+|[^0-9A-Za-z]+$/g,'');const k=key(t);
     if(!t||k.length<4||k.length>20||/^(QTY|SL|NO)\b/i.test(t)||!/\d/.test(k)||have.has(k)||/[\u3400-\u9fff\uac00-\ud7af]/.test(t))return;have.add(k);S.alls.push(t)};
   for(const l of String(txt||'').split('\n')){if(/^#\d/.test(l))continue;push(l);const w=l.split(/[\s:;,()\/]+/).filter(Boolean);w.forEach(push);
     for(let i=0;i+1<w.length;i++)if(/\d/.test(w[i])&&/\d/.test(w[i+1]))push(w[i]+' '+w[i+1])}
@@ -867,7 +900,7 @@ function orient(im){const [W0,H0]=dims(im),k=320/Math.max(W0,H0),w=Math.max(8,Ma
   rv/=h;cv/=w;window.__or=[rv,cv];return cv>rv*1.3?90:0}
 async function recog(im,r0,manual){
   if(!manual&&r0===0)r0=orient(im);
-  const my=++job;S.cands=[];S.alls=[];S.busy=true;window.__ocr='';S.rot=-1;showRot(r0);
+  const my=++job;S.cands=[];S.alls=[];S.ltxt=[];S.busy=true;window.__ocr='';S.rot=-1;showRot(r0);
   try{drawForm();$('#rs').innerHTML='<span class="busy"></span>'+(W||NOCR?'Đang đọc mã…':'Đang chuẩn bị bộ đọc chữ…');
     const w=await ocrWorker();if(my!==job)return;
     const tag=(list,rot)=>list.map(c=>Object.assign(c,{rot}));
@@ -966,7 +999,7 @@ async function quick(crop){/* đọc nhanh chỉ dòng mã trong khung */
   return []}
 $('#sShot').onclick=async()=>{const fr=[];for(let i=0;i<3;i++){const c=grab(),f=grab(true);if(f)fr.push([c,f,c?sharp(c):0]);if(i<2)await sleep(140)}
   if(!fr.length)return;fr.sort((a,b)=>b[2]-a[2]);const crop=fr[0][0],full=fr[0][1],crop2=fr[1]&&fr[1][0];
-  closeScan();const my=++job;S.im=full;S.rot=-1;showRot(0);S.cands=[];S.alls=[];S.busy=true;drawForm();
+  closeScan();const my=++job;S.im=full;S.rot=-1;showRot(0);S.cands=[];S.alls=[];S.ltxt=[];S.busy=true;drawForm();
   $('#rs').innerHTML='<span class="busy"></span>Đang đọc mã trong khung…';
   let got=[];try{if(crop)got=await quickVote(crop,crop2)}catch(e){}
   if(my!==job)return;
@@ -980,7 +1013,7 @@ $('#sShot').onclick=async()=>{const fr=[];for(let i=0;i<3;i++){const c=grab(),f=
   recog(full,0,false)};
 /* quét cả nhãn: đọc toàn bộ ảnh (không chỉ trong khung), gợi ý mọi mã tìm thấy */
 $('#sAll').onclick=async()=>{const fr=[];for(let i=0;i<3;i++){const f=grab(true);if(f)fr.push([f,sharp(f)]);if(i<2)await sleep(140)}if(!fr.length)return;
-  fr.sort((a,b)=>b[1]-a[1]);closeScan();S.im=fr[0][0];S.alls=[];recog(fr[0][0],0,false)};
+  fr.sort((a,b)=>b[1]-a[1]);closeScan();S.im=fr[0][0];S.alls=[];S.ltxt=[];recog(fr[0][0],0,false)};
 $('#sTorch').onclick=async()=>{try{const tr=SC.stream.getVideoTracks()[0];SC.torch=!SC.torch;await tr.applyConstraints({advanced:[{torch:SC.torch}]});$('#sTorch').textContent=SC.torch?'Tắt đèn':'Đèn'}catch(e){}};
 
 /* tách mã hàng từ chữ đọc được */
@@ -1606,7 +1639,7 @@ async function custBook(ym,only){const X=await loadXlsx(),wb=X.utils.book_new(),
 function setTab(t){
   S.tab=t;document.querySelectorAll('.tabs button').forEach(b=>b.setAttribute('aria-selected',b.dataset.t===t));
   $('#pIn').hidden=!(t==='in'||t==='out');$('#pStock').hidden=t!=='stock';$('#pLog').hidden=t!=='log';$('#pCust').hidden=t!=='cust';
-  if(t==='in'||t==='out'){S.cands=[];S.alls=[];S.img=null;S.im=null;drawForm()}
+  if(t==='in'||t==='out'){S.cands=[];S.alls=[];S.ltxt=[];S.img=null;S.im=null;drawForm()}
 }
 document.querySelector('.tabs').onclick=e=>{const b=e.target.closest('button');if(b)setTab(b.dataset.t)};
 /* mã đã tìm trước đó: hiện lại dưới thanh tìm kiếm */
@@ -1643,7 +1676,7 @@ function attachSug(inp,src){if(!inp||inp.dataset.sug)return;inp.dataset.sug=1;in
     inp.dispatchEvent(new Event('input',{bubbles:true}));box.hidden=true;inp.dispatchEvent(new Event('change',{bubbles:true}));inp.blur()})}
 attachSug($('#q'),sugCodes);attachSug($('#q2'),sugCodes);
 /* ---------- thông báo ra điện thoại ---------- */
-const APPV='7.0';/* số phiên bản phần mềm */
+const APPV='7.1';/* số phiên bản phần mềm */
 {let v=APPV;try{if(window.NativeApp&&window.NativeApp.version)v=window.NativeApp.version()||APPV}catch(e){}const el=document.getElementById('ver');if(el)el.textContent='v'+v}
 const NN={ready:false,seen:new Set(),debt:{},n:0};
 function notify(title,text){try{if(window.NativeNotify)window.NativeNotify.show(100+(NN.n++%400),title,text)}catch(e){}}
@@ -1676,7 +1709,7 @@ document.addEventListener('input',e=>{const el=e.target;if(!el.classList||!el.cl
 let tt;function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('on'),3200)}
 
 $('#bk').onclick=()=>{const D=$('#dlg');
-  D.innerHTML=`<div class="dh"><div><h2>Sao lưu / Khôi phục</h2><div style="color:var(--mut);font-size:14px">Dữ liệu đã lưu trên máy chủ. Có thể tạo thêm file sao lưu gửi qua email, hoặc khôi phục từ file sao lưu.</div></div><button class="x" data-a="close" aria-label="Đóng">×</button></div>
+  D.innerHTML=`<div class="dh"><div><h2>Sao lưu / Khôi phục</h2><div style="color:var(--mut);font-size:14px">Dữ liệu đã lưu trên máy chủ. App tự sao lưu vào thư mục <b>Download/KhoPhuTung</b>: có kết nối thì 3 tiếng/lần, mất kết nối thì lưu ngay rồi 1 tiếng/lần (giữ 40 file mới nhất).${(()=>{const lb=LS.get('kho.lastBackup');return lb?' Lần gần nhất: <b>'+dmy(lb.t)+' '+new Date(lb.t).toTimeString().slice(0,5)+'</b>.':''})()}</div></div><button class="x" data-a="close" aria-label="Đóng">×</button></div>
   <div class="db"><button class="go" data-a="copy" style="background:var(--ink);color:var(--bg)">Sao chép dữ liệu sao lưu</button>
   <label for="rt">Khôi phục: dán dữ liệu đã sao lưu vào đây</label><textarea id="rt" rows="5" style="min-height:120px"></textarea>
   <label class="ghost" for="rf2" style="display:grid;place-items:center;margin:0;font-weight:700">Chọn file sao lưu (.json)</label><input id="rf2" type="file" accept=".json,application/json" hidden>
