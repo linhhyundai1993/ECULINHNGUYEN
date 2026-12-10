@@ -534,7 +534,7 @@ const netWhy=e=>!navigator.onLine?'Điện thoại đang mất mạng (Wi-Fi / 4
 const SG={first:true,bad:0,shown:false,notified:false};
 function syncOk(){return CL.on&&navigator.onLine&&CL.live&&!CL.err}
 function syncGate(){const Y=$('#sync');if(!Y)return;if(!CL.on){Y.hidden=true;SG.shown=false;SG.bad=0;return}
-  if(syncOk()){if(SG.offline){SG.offline=false;notify('Đã đồng bộ lại','Có kết nối máy chủ, đã gửi các thay đổi làm lúc OFFLINE.');toast('Đã có kết nối, đồng bộ lại các thay đổi OFFLINE')}else if(SG.shown&&!SG.first)toast('Đã đồng bộ lại với máy chủ');
+  if(syncOk()){if(SG.first)setTimeout(()=>{try{bkPrompt()}catch(e){}},2500);if(SG.offline){SG.offline=false;notify('Đã đồng bộ lại','Có kết nối máy chủ, đã gửi các thay đổi làm lúc OFFLINE.');toast('Đã có kết nối, đồng bộ lại các thay đổi OFFLINE')}else if(SG.shown&&!SG.first)toast('Đã đồng bộ lại với máy chủ');
     Y.hidden=true;SG.shown=false;SG.first=false;SG.bad=0;SG.notified=false;SG.retry=0;drawOff();return}
   if(SG.offline){Y.hidden=true;drawOff();return}
   if(!SG.bad)SG.bad=Date.now();const waited=Date.now()-SG.bad,fail=waited>(SG.first?15000:6000)||!navigator.onLine&&waited>2000;
@@ -551,7 +551,7 @@ function drawOff(){const B=$('#offB');if(!B)return;if(!CL.on||!SG.offline){B.hid
   if(B.dataset.h!==h){B.innerHTML=h;B.dataset.h=h;$('#offR').onclick=syncRetry;$('#offM').onclick=backupMail}}
 /* sao lưu toàn bộ dữ liệu ra file (.json để khôi phục + .xlsx để xem) */
 /* sao lưu = 1 file Excel: mở xem trên máy tính được, và có trang ẩn chứa toàn bộ dữ liệu để khôi phục vào app */
-async function makeBackup(){const d=new Date(),tag=pad2(d.getDate())+'-'+pad2(d.getMonth()+1)+'-'+d.getFullYear()+'-'+pad2(d.getHours())+'h'+pad2(d.getMinutes());
+async function makeBackup(){const d=new Date(),tag=pad2(d.getDate())+'-'+pad2(d.getMonth()+1)+'-'+d.getFullYear()+'-'+pad2(d.getHours())+'h'+pad2(d.getMinutes())+'-'+pad2(d.getSeconds());
   const data={app:'kho-phu-tung',v:3,at:Date.now(),email:CL.email,shop:CL.shop||CL.uid,prods:S.prods,moves:S.moves,imgs:S.imgs||{},pending:CL.out};
   const xn='Sao-luu-kho-'+tag+'.xlsx',X=await loadXlsx(),wb=X.utils.book_new(),C=custData(),when=dmy(d)+' '+d.toTimeString().slice(0,5);
   const P=Object.entries(S.prods),tq=P.reduce((s,[,p])=>s+(p.qty||0),0),CV=Object.values(C),tt=CV.reduce((s,c)=>s+c.tot,0),tp=CV.reduce((s,c)=>s+c.paid,0),td=CV.reduce((s,c)=>s+c.debt,0);
@@ -585,7 +585,21 @@ function storePrompt(){if(!CL.on||!window.NativeFile||!window.NativeFile.askStor
   M.innerHTML=`<div class="mh"><b>Lưu sao lưu vào Bộ nhớ trong</b><div style="color:var(--mut);font-size:14px">App tự sao lưu kho 3 tiếng/lần vào thư mục <b>Bộ nhớ trong/KhoPhuTung</b>. Android cần bạn cho phép <b>“Quản lý tất cả tệp”</b> một lần.</div></div>
   <button class="mi" data-m="ok" style="color:var(--in);font-weight:800">Cho phép ngay</button><button class="mi" data-m="x" style="color:var(--mut)">Để sau (tạm lưu vào Download/KhoPhuTung)</button>`;
   M.onclick=e=>{const b=e.target.closest('[data-m]');if(!b)return;if(b.dataset.m==='ok')askStore();M.close()};try{M.showModal()}catch(e){}}
-setTimeout(storePrompt,8000);
+/* thư mục sao lưu: chọn 1 lần khi đăng nhập lần đầu; 24 tiếng nhắc sao lưu lại vào đúng thư mục đó */
+const dirLbl=()=>{try{return window.NativeFile&&window.NativeFile.dirLabel?String(window.NativeFile.dirLabel()||''):''}catch(e){return ''}};
+let DIRCB=null;window.__dirPicked=l=>{const f=DIRCB;DIRCB=null;if(f)f(l)};
+function pickDir(then){if(!window.NativeFile||!window.NativeFile.pickDir)return;DIRCB=l=>{if(l){toast('Thư mục sao lưu: '+l);then&&then(l)}else toast('Chưa chọn thư mục sao lưu')};window.NativeFile.pickDir()}
+async function bkNow(){toast('Đang sao lưu kho…');try{const b=await makeBackup();LS.set('kho.bk24',Date.now());toast('Đã sao lưu vào '+(b.where||'máy'))}catch(e){toast('Không sao lưu được: '+(e.message||e))}}
+function bkPrompt(force){if(!CL.on||!window.NativeFile||!window.NativeFile.pickDir||$('#menu').open||$('#dlg').open||!$('#sync').hidden)return;
+  const dl=dirLbl(),last=LS.get('kho.bk24')||0,due=Date.now()-last>=24*3600000;if(dl&&!due&&!force)return;const M=$('#menu');
+  M.innerHTML=dl?`<div class="mh"><b>Đã đến lúc sao lưu kho</b><div style="color:var(--mut);font-size:14px">${last?'Lần sao lưu trước: '+dmy(last)+' '+new Date(last).toTimeString().slice(0,5)+'. ':''}Mỗi 24 tiếng app nhắc sao lưu một lần.<br>Thư mục: <b>${esc(dl)}</b></div></div>
+    <button class="mi" data-m="now" style="color:var(--in);font-weight:800">Sao lưu ngay</button><button class="mi" data-m="dir">Đổi thư mục sao lưu</button><button class="mi" data-m="later" style="color:var(--mut)">Để sau (nhắc lại sau 1 tiếng)</button>`
+   :`<div class="mh"><b>Chọn thư mục sao lưu kho</b><div style="color:var(--mut);font-size:14px">Chọn (hoặc tạo) một thư mục, ví dụ <b>Bộ nhớ trong/KhoPhuTung</b>, rồi bấm <b>“Sử dụng thư mục này”</b> và <b>Cho phép</b>. Chỉ cần chọn <b>một lần</b>: sau đó app tự sao lưu vào đúng thư mục này và cứ 24 tiếng nhắc bạn sao lưu.</div></div>
+    <button class="mi" data-m="pick" style="color:var(--in);font-weight:800">Chọn thư mục sao lưu</button><button class="mi" data-m="later" style="color:var(--mut)">Để sau</button>`;
+  M.onclick=e=>{const b=e.target.closest('[data-m]');if(!b)return;const a=b.dataset.m;M.close();
+    if(a==='now')bkNow();if(a==='pick'||a==='dir')pickDir(()=>bkNow());if(a==='later')LS.set('kho.bk24',Date.now()-23*3600000)};
+  try{M.showModal()}catch(e){}}
+setInterval(()=>{try{bkPrompt()}catch(e){}},10*60000);
 /* lịch sao lưu: có kết nối -> 3 tiếng/lần; mất kết nối -> lưu ngay 1 lần, còn mất kết nối thì 1 tiếng/lần */
 const BK={bad:false,busy:false};
 async function backupTick(){if(!CL.on||BK.busy)return;const lb=LS.get('kho.lastBackup'),t=lb?lb.t:0,now=Date.now();
@@ -1697,7 +1711,7 @@ function attachSug(inp,src){if(!inp||inp.dataset.sug)return;inp.dataset.sug=1;in
     inp.dispatchEvent(new Event('input',{bubbles:true}));box.hidden=true;inp.dispatchEvent(new Event('change',{bubbles:true}));inp.blur()})}
 attachSug($('#q'),sugCodes);attachSug($('#q2'),sugCodes);
 /* ---------- thông báo ra điện thoại ---------- */
-const APPV='7.3';/* số phiên bản phần mềm */
+const APPV='7.4';/* số phiên bản phần mềm */
 {let v=APPV;try{if(window.NativeApp&&window.NativeApp.version)v=window.NativeApp.version()||APPV}catch(e){}const el=document.getElementById('ver');if(el)el.textContent='v'+v}
 const NN={ready:false,seen:new Set(),debt:{},n:0};
 function notify(title,text){try{if(window.NativeNotify)window.NativeNotify.show(100+(NN.n++%400),title,text)}catch(e){}}
@@ -1730,16 +1744,16 @@ document.addEventListener('input',e=>{const el=e.target;if(!el.classList||!el.cl
 let tt;function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>t.classList.remove('on'),3200)}
 
 $('#bk').onclick=()=>{const D=$('#dlg');
-  D.innerHTML=`<div class="dh"><div><h2>Sao lưu / Khôi phục</h2><div style="color:var(--mut);font-size:14px">Dữ liệu đã lưu trên máy chủ. App tự sao lưu vào thư mục <b>${stOk()?'Bộ nhớ trong/KhoPhuTung':'Download/KhoPhuTung (chưa cấp quyền Bộ nhớ trong)'}</b>: có kết nối thì 3 tiếng/lần, mất kết nối thì lưu ngay rồi 1 tiếng/lần (giữ 40 file mới nhất).${(()=>{const lb=LS.get('kho.lastBackup');return lb?' Lần gần nhất: <b>'+dmy(lb.t)+' '+new Date(lb.t).toTimeString().slice(0,5)+'</b>.':''})()}</div></div><button class="x" data-a="close" aria-label="Đóng">×</button></div>
+  D.innerHTML=`<div class="dh"><div><h2>Sao lưu / Khôi phục</h2><div style="color:var(--mut);font-size:14px">Dữ liệu đã lưu trên máy chủ. App tự sao lưu vào thư mục <b>${dirLbl()||(stOk()?'Bộ nhớ trong/KhoPhuTung':'Download/KhoPhuTung (chưa chọn thư mục)')}</b>: có kết nối thì 3 tiếng/lần, mất kết nối thì lưu ngay rồi 1 tiếng/lần (giữ 40 file mới nhất).${(()=>{const lb=LS.get('kho.lastBackup');return lb?' Lần gần nhất: <b>'+dmy(lb.t)+' '+new Date(lb.t).toTimeString().slice(0,5)+'</b>.':''})()}</div></div><button class="x" data-a="close" aria-label="Đóng">×</button></div>
   <div class="db"><button class="go" data-a="copy" style="background:var(--ink);color:var(--bg)">Sao chép dữ liệu sao lưu</button>
   <label for="rt">Khôi phục: dán dữ liệu đã sao lưu vào đây</label><textarea id="rt" rows="5" style="min-height:120px"></textarea>
   <label class="ghost" for="rf2" style="display:grid;place-items:center;margin:0;font-weight:700">Chọn file sao lưu (Excel .xlsx hoặc .json)</label><input id="rf2" type="file" accept=".xlsx,.json,application/json,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>
-  ${window.NativeFile&&window.NativeFile.askStorage&&!stOk()?'<button class="go" data-a="perm" style="background:var(--in)">Cho phép lưu vào Bộ nhớ trong/KhoPhuTung</button>':''}
+  ${window.NativeFile&&window.NativeFile.pickDir?'<button class="go" data-a="pdir" style="background:var(--in)">'+(dirLbl()?'Đổi thư mục sao lưu':'Chọn thư mục sao lưu')+'</button><button class="ghost" data-a="bknow">Sao lưu ngay vào thư mục</button>':''}
   <button class="ghost" data-a="mail">Tạo file sao lưu và gửi qua email</button>
   <button class="ghost del" data-a="restore">Khôi phục (ghi đè dữ liệu hiện tại)</button></div>`;
   $('#rf2').onchange=ev=>{const f=ev.target.files[0];if(!f)return;if(/\.xlsx$/i.test(f.name)){const r2=new FileReader();r2.onload=async()=>{try{$('#rt').value=await readBackupXlsx(new Uint8Array(r2.result));toast('Đã nạp file '+f.name+'. Bấm Khôi phục để ghi đè.')}catch(e){toast(e.message)}};r2.readAsArrayBuffer(f);return}const r=new FileReader();r.onload=()=>{$('#rt').value=r.result;toast('Đã nạp file '+f.name+'. Bấm Khôi phục để ghi đè.')};r.readAsText(f)};
   D.onclick=async e=>{const a=e.target.closest('[data-a]');if(!a)return;
-    if(a.dataset.a==='close')D.close();if(a.dataset.a==='mail')backupMail();if(a.dataset.a==='perm'){askStore();D.close()}
+    if(a.dataset.a==='close')D.close();if(a.dataset.a==='mail')backupMail();if(a.dataset.a==='pdir'){D.close();pickDir(()=>bkNow())}if(a.dataset.a==='bknow'){D.close();bkNow()}
     if(a.dataset.a==='copy'){toast(await copyText(JSON.stringify({app:'kho-phu-tung',v:2,at:Date.now(),cur:'RMB',prods:S.prods,moves:S.moves}))?'Đã sao chép dữ liệu sao lưu':'Không sao chép được')}
     if(a.dataset.a==='restore'){let d;try{d=JSON.parse($('#rt').value)}catch(err){toast('Dữ liệu dán vào không đúng');return}
       if(!d||typeof d.prods!=='object'){toast('Dữ liệu dán vào không đúng');return}

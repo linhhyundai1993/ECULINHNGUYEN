@@ -50,6 +50,7 @@ public class MainActivity extends Activity {
     static final String HOST = "appassets.androidplatform.net";
     static final int REQ_IMAGE = 7;
     static final int REQ_CAMERA = 8;
+    static final int REQ_DIR = 91;
     private PermissionRequest pendingPerm;
     private TextRecognizer recognizer;
     /** true khi app còn đang chạy (kể cả chạy ngầm); mất khi app bị tắt hẳn */
@@ -72,6 +73,41 @@ public class MainActivity extends Activity {
         final String js = "window.__trDone&&window.__trDone(" + JSONObject.quote(id) + "," + o.toString() + ")";
         runOnUiThread(() -> { if (web != null) web.evaluateJavascript(js, null); });
     }
+    /** tên dễ đọc của thư mục sao lưu đã chọn, ví dụ "Bộ nhớ trong/KhoPhuTung" */
+    String dirLabelOf(Uri u) {
+        try {
+            String id = android.provider.DocumentsContract.getTreeDocumentId(u);
+            int c = id.indexOf(':'); String vol = c >= 0 ? id.substring(0, c) : id, path = c >= 0 ? id.substring(c + 1) : "";
+            return ("primary".equals(vol) ? "Bộ nhớ trong" : "Thẻ nhớ " + vol) + (path.isEmpty() ? "" : "/" + path);
+        } catch (Exception e) { return u.toString(); }
+    }
+    Uri bkDir() {
+        String s = getSharedPreferences("kho_bk", MODE_PRIVATE).getString("dir", "");
+        if (s.isEmpty()) return null;
+        Uri u = Uri.parse(s);
+        for (android.content.UriPermission p : getContentResolver().getPersistedUriPermissions())
+            if (p.getUri().equals(u) && p.isWritePermission()) return u;
+        return null;
+    }
+    /** ghi file vào thư mục người dùng đã chọn, giữ 40 file sao lưu mới nhất */
+    String saveToDir(Uri tree, String name, byte[] data, String mime) throws Exception {
+        android.content.ContentResolver cr = getContentResolver();
+        String docId = android.provider.DocumentsContract.getTreeDocumentId(tree);
+        Uri parent = android.provider.DocumentsContract.buildDocumentUriUsingTree(tree, docId);
+        Uri f = android.provider.DocumentsContract.createDocument(cr, parent, mime, name);
+        if (f == null) throw new Exception("create");
+        OutputStream os = cr.openOutputStream(f); os.write(data); os.close();
+        try {
+            Uri kids = android.provider.DocumentsContract.buildChildDocumentsUriUsingTree(tree, docId);
+            android.database.Cursor c = cr.query(kids, new String[]{ android.provider.DocumentsContract.Document.COLUMN_DOCUMENT_ID, android.provider.DocumentsContract.Document.COLUMN_DISPLAY_NAME, android.provider.DocumentsContract.Document.COLUMN_LAST_MODIFIED }, null, null, null);
+            java.util.List<String[]> L = new java.util.ArrayList<>();
+            if (c != null) { while (c.moveToNext()) { String n = c.getString(1); if (n != null && n.startsWith("Sao-luu-kho-")) L.add(new String[]{ c.getString(0), String.valueOf(c.getLong(2)) }); } c.close(); }
+            L.sort((a, b) -> Long.compare(Long.parseLong(b[1]), Long.parseLong(a[1])));
+            for (int i = 40; i < L.size(); i++) android.provider.DocumentsContract.deleteDocument(cr, android.provider.DocumentsContract.buildDocumentUriUsingTree(tree, L.get(i)[0]));
+        } catch (Exception e) { }
+        return dirLabelOf(tree) + "/" + name;
+    }
+
     public class TranslateBridge {
         @JavascriptInterface public boolean ready() { return true; }
         @JavascriptInterface
@@ -165,6 +201,17 @@ public class MainActivity extends Activity {
                 return saved.isEmpty() ? name : saved;
             } catch (Exception e) { return "ERR:" + e.getMessage(); }
         }
+        /** chọn thư mục sao lưu (một lần, app nhớ mãi) */
+        @JavascriptInterface public void pickDir() {
+            runOnUiThread(() -> {
+                try {
+                    Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
+                    i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+                    startActivityForResult(i, REQ_DIR);
+                } catch (Exception e) { if (web != null) web.evaluateJavascript("window.__dirPicked&&window.__dirPicked('')", null); }
+            });
+        }
+        @JavascriptInterface public String dirLabel() { Uri u = bkDir(); return u == null ? "" : dirLabelOf(u); }
         /** có quyền ghi thẳng vào Bộ nhớ trong (thư mục gốc) không */
         @JavascriptInterface
         public boolean storageOk() {
@@ -192,6 +239,8 @@ public class MainActivity extends Activity {
                 byte[] data = Base64.decode(b64, Base64.DEFAULT);
                 File dir = new File(getCacheDir(), "export"); dir.mkdirs();
                 FileOutputStream o = new FileOutputStream(new File(dir, name)); o.write(data); o.close();
+                Uri tree = bkDir();
+                if (tree != null) { try { return saveToDir(tree, name, data, mime); } catch (Exception e) { } }
                 if (storageOk()) {
                     File root = new File(Environment.getExternalStorageDirectory(), folder); root.mkdirs();
                     FileOutputStream o3 = new FileOutputStream(new File(root, name)); o3.write(data); o3.close();
@@ -429,6 +478,18 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onActivityResult(int req, int res, Intent data) {
+        if (req == REQ_DIR) {
+            String label = "";
+            if (res == RESULT_OK && data != null && data.getData() != null) {
+                Uri u = data.getData();
+                try { getContentResolver().takePersistableUriPermission(u, Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION); } catch (Exception e) { }
+                getSharedPreferences("kho_bk", MODE_PRIVATE).edit().putString("dir", u.toString()).apply();
+                label = dirLabelOf(u);
+            }
+            final String js = "window.__dirPicked&&window.__dirPicked(" + JSONObject.quote(label) + ")";
+            if (web != null) web.evaluateJavascript(js, null);
+            return;
+        }
         if (req != REQ_IMAGE || pending == null) { super.onActivityResult(req, res, data); return; }
         Uri[] result = null;
         if (res == RESULT_OK) {
