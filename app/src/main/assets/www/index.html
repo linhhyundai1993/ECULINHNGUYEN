@@ -150,7 +150,7 @@ dialog{border-radius:18px;box-shadow:0 10px 40px #0006}
   <button type="button" class="st" id="stA"><b id="stSku">0</b><span>mã hàng ›</span></button>
   <button type="button" class="st" id="stB"><b id="stQty">0</b><span>cái trong kho ›</span></button>
   <button type="button" class="st" id="stC"><b id="stVal">0</b><span id="stValL">giá trị tồn ›</span></button>
-  <button type="button" class="st st2" id="stP"><b id="stPaid" style="color:#0b7a3e">0</b><span>khách đã thanh toán ›</span></button>
+  <button type="button" class="st st2" id="stP"><b id="stPaid" style="color:#0b7a3e">0</b><span>tổng khách thanh toán ›</span></button>
   <button type="button" class="st st2" id="stD"><b id="stDebt" class="debtv">0</b><span>tổng số nợ ›</span></button>
 </div>
 <nav class="tabs" role="tablist">
@@ -1711,7 +1711,7 @@ function attachSug(inp,src){if(!inp||inp.dataset.sug)return;inp.dataset.sug=1;in
     inp.dispatchEvent(new Event('input',{bubbles:true}));box.hidden=true;inp.dispatchEvent(new Event('change',{bubbles:true}));inp.blur()})}
 attachSug($('#q'),sugCodes);attachSug($('#q2'),sugCodes);
 /* ---------- thông báo ra điện thoại ---------- */
-const APPV='7.4';/* số phiên bản phần mềm */
+const APPV='7.5';/* số phiên bản phần mềm */
 {let v=APPV;try{if(window.NativeApp&&window.NativeApp.version)v=window.NativeApp.version()||APPV}catch(e){}const el=document.getElementById('ver');if(el)el.textContent='v'+v}
 const NN={ready:false,seen:new Set(),debt:{},n:0};
 function notify(title,text){try{if(window.NativeNotify)window.NativeNotify.show(100+(NN.n++%400),title,text)}catch(e){}}
