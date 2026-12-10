@@ -550,21 +550,34 @@ function drawOff(){const B=$('#offB');if(!B)return;if(!CL.on||!SG.offline){B.hid
   const h=`<span style="flex:1 1 200px">⚠ Đang dùng <b>OFFLINE</b> – ${CL.out.length?'<b>'+CL.out.length+'</b> thay đổi chưa đồng bộ, ':''}sẽ tự gửi lên khi có kết nối.</span><button type="button" id="offR">Đồng bộ ngay</button><button type="button" class="g" id="offM">Gửi sao lưu</button>`;
   if(B.dataset.h!==h){B.innerHTML=h;B.dataset.h=h;$('#offR').onclick=syncRetry;$('#offM').onclick=backupMail}}
 /* sao lưu toàn bộ dữ liệu ra file (.json để khôi phục + .xlsx để xem) */
+/* sao lưu = 1 file Excel: mở xem trên máy tính được, và có trang ẩn chứa toàn bộ dữ liệu để khôi phục vào app */
 async function makeBackup(){const d=new Date(),tag=pad2(d.getDate())+'-'+pad2(d.getMonth()+1)+'-'+d.getFullYear()+'-'+pad2(d.getHours())+'h'+pad2(d.getMinutes());
   const data={app:'kho-phu-tung',v:3,at:Date.now(),email:CL.email,shop:CL.shop||CL.uid,prods:S.prods,moves:S.moves,imgs:S.imgs||{},pending:CL.out};
-  const jn='Sao-luu-kho-'+tag+'.json',xn='Sao-luu-kho-'+tag+'.xlsx',jb=btoa(unescape(encodeURIComponent(JSON.stringify(data))));
-  let xb='';try{const X=await loadXlsx(),wb=X.utils.book_new(),C=custData();
-    const a1=[['SAO LƯU KHO – TỒN KHO'],['Tài khoản: '+CL.email+' · Ngày: '+dmy(d)+' '+d.toTimeString().slice(0,5)],[],['Mã hàng','Danh mục','Tên hàng','Hãng','Tồn kho (cái)','Giá nhập (¥)','Giá bán (VND)']].concat(Object.entries(S.prods).sort((x,y)=>x[1].code.localeCompare(y[1].code)).map(([k,p])=>[p.code,catName(catOf(k)),p.name||'',p.brand||'',p.qty||0,p.price||0,p.sell||0]));
-    X.utils.book_append_sheet(wb,X.utils.aoa_to_sheet(a1),'Tồn kho');
-    const a2=[['SAO LƯU KHO – LỊCH SỬ NHẬP XUẤT'],[],[],['Ngày','Loại','Mã hàng','Danh mục','Khách hàng','Số lượng','Giá nhập (¥)','Giá bán (VND)','Thành tiền (VND)','Đã trả (VND)','Còn nợ (VND)','Ghi chú']].concat(S.moves.map(m=>[dmy(m.ts),m.type==='in'?'Nhập':'Xuất',m.code,catName(catOf(m.key)),m.cust||'',m.qty,m.type==='in'?(m.price||0):'',m.type==='out'?(m.sell||0):'',m.type==='out'?totOf(m):'',m.type==='out'?paidOf(m):'',m.type==='out'?debtOf(m):'',m.note||'']));
-    X.utils.book_append_sheet(wb,X.utils.aoa_to_sheet(a2),'Lịch sử');
-    const a3=[['SAO LƯU KHO – CÔNG NỢ KHÁCH HÀNG'],[],[],['Khách hàng','Số lần mua','Tổng mua (VND)','Đã trả (VND)','Còn nợ (VND)','Nợ từ ngày']].concat(Object.values(C).sort((x,y)=>y.debt-x.debt).map(c=>[c.name,c.ms.length,c.tot,c.paid,c.debt,c.since?dmy(c.since):'']));
-    X.utils.book_append_sheet(wb,X.utils.aoa_to_sheet(a3),'Công nợ');for(const n of wb.SheetNames)prettify(X,wb.Sheets[n]);xb=X.write(wb,{bookType:'xlsx',type:'base64'})}catch(e){}
-  let where='';
-  if(window.NativeFile&&window.NativeFile.keepIn){where=String(window.NativeFile.keepIn('KhoPhuTung',jn,jb,'application/json')||'');if(xb)window.NativeFile.keepIn('KhoPhuTung',xn,xb,'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');where=where.replace(/\/[^/]*$/,'')}
-  else if(window.NativeFile&&window.NativeFile.keep){where=String(window.NativeFile.keep(jn,jb,'application/json')||'');if(xb)window.NativeFile.keep(xn,xb,'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');where=where.replace(/\/[^/]*$/,'')}
-  else{const dl=(n,b,t)=>{const a=document.createElement('a');a.href='data:'+t+';base64,'+b;a.download=n;document.body.appendChild(a);a.click();a.remove()};dl(jn,jb,'application/json');if(xb)dl(xn,xb,'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');where='Tải về'}
-  LS.set('kho.lastBackup',{t:Date.now(),f:[jn,xn],where});return {jn,xn:xb?xn:'',where}}
+  const xn='Sao-luu-kho-'+tag+'.xlsx',X=await loadXlsx(),wb=X.utils.book_new(),C=custData(),when=dmy(d)+' '+d.toTimeString().slice(0,5);
+  const P=Object.entries(S.prods),tq=P.reduce((s,[,p])=>s+(p.qty||0),0),CV=Object.values(C),tt=CV.reduce((s,c)=>s+c.tot,0),tp=CV.reduce((s,c)=>s+c.paid,0),td=CV.reduce((s,c)=>s+c.debt,0);
+  const a0=[['SAO LƯU KHO PHỤ TÙNG'],['Tài khoản: '+CL.email+'   ·   Ngày sao lưu: '+when],[],['Mục','Giá trị','Ghi chú'],['Số mã hàng',P.length,''],['Số cái trong kho',tq,''],['Số lượt nhập / xuất',S.moves.length,''],
+    ['Số khách hàng',CV.length,''],['Tiền bán tất cả khách (VND)',tt,''],['Khách đã thanh toán (VND)',tp,''],['Khách còn nợ (VND)',td,CV.filter(c=>c.debt>0).length+' khách'],['Thay đổi chưa gửi lên máy chủ',CL.out.length,CL.out.length?'sẽ gửi khi có kết nối':''],
+    ['Khôi phục vào app','','Tồn kho > Sao lưu / Khôi phục > Chọn file sao lưu > chọn file Excel này']];
+  X.utils.book_append_sheet(wb,X.utils.aoa_to_sheet(a0),'Tổng quan');
+  const a1=[['TỒN KHO'],['Ngày sao lưu: '+when],[],['STT','Mã hàng','Danh mục','Tên hàng','Hãng','Tồn kho (cái)','Giá nhập (¥)','Giá bán (VND)']].concat(P.sort((x,y)=>x[1].code.localeCompare(y[1].code)).map(([k,p],i)=>[i+1,p.code,catName(catOf(k)),p.name||'',p.brand||'',p.qty||0,p.price||0,p.sell||0]));
+  X.utils.book_append_sheet(wb,X.utils.aoa_to_sheet(a1),'Tồn kho');
+  const a2=[['LỊCH SỬ NHẬP / XUẤT'],['Ngày sao lưu: '+when],[],['Ngày','Loại','Mã hàng','Danh mục','Khách hàng','Số lượng','Giá nhập (¥)','Tỷ giá','Giá bán (VND)','Thành tiền (VND)','Đã trả (VND)','Còn nợ (VND)','Ngày trả tiền','Ghi chú']]
+    .concat(S.moves.slice().sort((x,y)=>y.ts-x.ts).map(m=>[dmy(m.ts),m.type==='in'?'Nhập':'Xuất',m.code,catName(catOf(m.key)),m.cust||'',m.qty,m.type==='in'?(m.price||0):'',m.type==='in'?(m.rate||''):'',m.type==='out'?(m.sell||0):'',m.type==='out'?totOf(m):'',m.type==='out'?paidOf(m):'',m.type==='out'?debtOf(m):'',m.type==='out'?plOf(m).map(x=>dmy(x.t)+': '+fmt(x.a)).join('\n'):'',m.note||'']));
+  X.utils.book_append_sheet(wb,X.utils.aoa_to_sheet(a2),'Lịch sử');
+  const PL=[];for(const m of S.moves)if(m.type==='out')for(const x of plOf(m))PL.push([x.t,m.cust||'',x.a,m.code,m.qty,dmy(m.ts),debtOf(m)]);PL.sort((x,y)=>y[0]-x[0]);
+  X.utils.book_append_sheet(wb,X.utils.aoa_to_sheet([['THANH TOÁN CỦA KHÁCH'],['Ngày sao lưu: '+when],[],['Ngày trả','Khách hàng','Số tiền trả (VND)','Cho mã hàng','Số lượng','Ngày xuất','Lần mua đó còn nợ (VND)']].concat(PL.map(r=>[dmy(r[0])].concat(r.slice(1))),[[],['TỔNG','',PL.reduce((s,r)=>s+r[2],0)]])),'Thanh toán');
+  X.utils.book_append_sheet(wb,X.utils.aoa_to_sheet([['CÔNG NỢ KHÁCH HÀNG'],['Ngày sao lưu: '+when],[],['Khách hàng','Số lần mua','Tổng mua (VND)','Đã trả (VND)','Còn nợ (VND)','Nợ từ ngày','Trả gần nhất']].concat(CV.sort((x,y)=>y.debt-x.debt).map(c=>[c.name,c.ms.length,c.tot,c.paid,c.debt,c.since?dmy(c.since):'',lastPay(c.ms)?dmy(lastPay(c.ms)):'']),[[],['TỔNG','',tt,tp,td]])),'Công nợ');
+  for(const n of wb.SheetNames)prettify(X,wb.Sheets[n]);
+  const js=JSON.stringify(data),rows=[['KHO-PHU-TUNG-DATA-V3']];for(let i=0;i<js.length;i+=30000)rows.push([js.slice(i,i+30000)]);
+  X.utils.book_append_sheet(wb,X.utils.aoa_to_sheet(rows),'DuLieuKhoiPhuc');wb.Workbook={Sheets:wb.SheetNames.map(n=>({Hidden:n==='DuLieuKhoiPhuc'?1:0}))};
+  const xb=X.write(wb,{bookType:'xlsx',type:'base64'}),mime='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';let where='';
+  if(window.NativeFile&&window.NativeFile.keepIn)where=String(window.NativeFile.keepIn('KhoPhuTung',xn,xb,mime)||'');
+  else if(window.NativeFile&&window.NativeFile.keep)where=String(window.NativeFile.keep(xn,xb,mime)||'');
+  else{const a=document.createElement('a');a.href='data:'+mime+';base64,'+xb;a.download=xn;document.body.appendChild(a);a.click();a.remove();where='Tải về/'+xn}
+  where=where.replace(/\/[^/]*$/,'');LS.set('kho.lastBackup',{t:Date.now(),f:[xn],where});return {jn:'',xn,where}}
+/* đọc dữ liệu khôi phục từ file Excel sao lưu */
+async function readBackupXlsx(buf){const X=await loadXlsx(),wb=X.read(buf,{type:'array'}),ws=wb.Sheets['DuLieuKhoiPhuc'];if(!ws)throw new Error('File Excel này không phải file sao lưu của app');
+  const r=X.utils.decode_range(ws['!ref']);let t='';for(let R=1;R<=r.e.r;R++){const c=ws[X.utils.encode_cell({r:R,c:0})];if(c&&c.v)t+=String(c.v)}return t}
 /* quyền lưu thẳng vào Bộ nhớ trong/KhoPhuTung */
 function stOk(){try{return !!(window.NativeFile&&window.NativeFile.storageOk&&window.NativeFile.storageOk())}catch(e){return false}}
 function askStore(){try{window.NativeFile.askStorage();toast('Bật “Cho phép quản lý tất cả tệp” cho app Kho phụ tùng, rồi quay lại app')}catch(e){}}
@@ -585,7 +598,7 @@ async function autoBackup(){backupTick();return;const lb=LS.get('kho.lastBackup'
 function backupBody(){const d=new Date(),C=Object.values(custData()),td=C.reduce((s,c)=>s+c.debt,0);
   return ['SAO LƯU DỮ LIỆU – APP KHO PHỤ TÙNG','','Tài khoản: '+CL.email,'Thời gian: '+dmy(d)+' '+d.toTimeString().slice(0,8),'Tình trạng máy chủ: '+(syncOk()?'đang đồng bộ tốt':(CL.why||netWhy())),'Thay đổi chưa gửi lên máy chủ: '+CL.out.length,
    'Số mã hàng: '+Object.keys(S.prods).length+' · Tổng tồn: '+fmt(Object.values(S.prods).reduce((s,p)=>s+(p.qty||0),0))+' cái · Lượt nhập/xuất: '+S.moves.length,'Khách còn nợ: '+C.filter(c=>c.debt>0).length+' · Tổng nợ: '+fmt(td)+' VND','',
-   'FILE ĐÍNH KÈM','- .json: toàn bộ dữ liệu để khôi phục (mở app > Tồn kho > Sao lưu / Khôi phục > Chọn file sao lưu).','- .xlsx: xem tồn kho, lịch sử nhập xuất, công nợ bằng Excel.','',
+   'FILE ĐÍNH KÈM','- File Excel (.xlsx): mở trên máy tính để xem tổng quan, tồn kho, lịch sử nhập xuất, thanh toán, công nợ.','- Cũng chính file này dùng để khôi phục: mở app > Tồn kho > Sao lưu / Khôi phục > Chọn file sao lưu.','',
    'MÁY CHỦ ĐANG DÙNG','- Firebase Realtime Database – Singapore (asia-southeast1)','- Địa chỉ: '+FB.db,'- Mã kho: '+(CL.shop||CL.uid),'- Trang quản lý: https://console.firebase.google.com/project/may-chu-kho-hang/database','- Tình trạng dịch vụ Firebase: https://status.firebase.google.com','',
    'CÁC LỰA CHỌN ĐẶT MÁY CHỦ DỰ PHÒNG','1. Firebase – Singapore (asia-southeast1): gần Việt Nam nhất, nhanh nhất (đang dùng).','2. Firebase – Bỉ (europe-west1): dùng khi khu vực Singapore gặp sự cố.','3. Firebase – Mỹ (us-central1): khu vực gốc của Firebase, rất ổn định.',
    '4. Tạo dự án Firebase mới (tài khoản Google khác) rồi khôi phục file .json đính kèm vào đó.','5. Tạm dùng OFFLINE trên điện thoại, gửi file sao lưu như thư này mỗi ngày, đồng bộ lại khi máy chủ hoạt động.','',
@@ -1684,7 +1697,7 @@ function attachSug(inp,src){if(!inp||inp.dataset.sug)return;inp.dataset.sug=1;in
     inp.dispatchEvent(new Event('input',{bubbles:true}));box.hidden=true;inp.dispatchEvent(new Event('change',{bubbles:true}));inp.blur()})}
 attachSug($('#q'),sugCodes);attachSug($('#q2'),sugCodes);
 /* ---------- thông báo ra điện thoại ---------- */
-const APPV='7.2';/* số phiên bản phần mềm */
+const APPV='7.3';/* số phiên bản phần mềm */
 {let v=APPV;try{if(window.NativeApp&&window.NativeApp.version)v=window.NativeApp.version()||APPV}catch(e){}const el=document.getElementById('ver');if(el)el.textContent='v'+v}
 const NN={ready:false,seen:new Set(),debt:{},n:0};
 function notify(title,text){try{if(window.NativeNotify)window.NativeNotify.show(100+(NN.n++%400),title,text)}catch(e){}}
@@ -1720,11 +1733,11 @@ $('#bk').onclick=()=>{const D=$('#dlg');
   D.innerHTML=`<div class="dh"><div><h2>Sao lưu / Khôi phục</h2><div style="color:var(--mut);font-size:14px">Dữ liệu đã lưu trên máy chủ. App tự sao lưu vào thư mục <b>${stOk()?'Bộ nhớ trong/KhoPhuTung':'Download/KhoPhuTung (chưa cấp quyền Bộ nhớ trong)'}</b>: có kết nối thì 3 tiếng/lần, mất kết nối thì lưu ngay rồi 1 tiếng/lần (giữ 40 file mới nhất).${(()=>{const lb=LS.get('kho.lastBackup');return lb?' Lần gần nhất: <b>'+dmy(lb.t)+' '+new Date(lb.t).toTimeString().slice(0,5)+'</b>.':''})()}</div></div><button class="x" data-a="close" aria-label="Đóng">×</button></div>
   <div class="db"><button class="go" data-a="copy" style="background:var(--ink);color:var(--bg)">Sao chép dữ liệu sao lưu</button>
   <label for="rt">Khôi phục: dán dữ liệu đã sao lưu vào đây</label><textarea id="rt" rows="5" style="min-height:120px"></textarea>
-  <label class="ghost" for="rf2" style="display:grid;place-items:center;margin:0;font-weight:700">Chọn file sao lưu (.json)</label><input id="rf2" type="file" accept=".json,application/json" hidden>
+  <label class="ghost" for="rf2" style="display:grid;place-items:center;margin:0;font-weight:700">Chọn file sao lưu (Excel .xlsx hoặc .json)</label><input id="rf2" type="file" accept=".xlsx,.json,application/json,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>
   ${window.NativeFile&&window.NativeFile.askStorage&&!stOk()?'<button class="go" data-a="perm" style="background:var(--in)">Cho phép lưu vào Bộ nhớ trong/KhoPhuTung</button>':''}
   <button class="ghost" data-a="mail">Tạo file sao lưu và gửi qua email</button>
   <button class="ghost del" data-a="restore">Khôi phục (ghi đè dữ liệu hiện tại)</button></div>`;
-  $('#rf2').onchange=ev=>{const f=ev.target.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{$('#rt').value=r.result;toast('Đã nạp file '+f.name+'. Bấm Khôi phục để ghi đè.')};r.readAsText(f)};
+  $('#rf2').onchange=ev=>{const f=ev.target.files[0];if(!f)return;if(/\.xlsx$/i.test(f.name)){const r2=new FileReader();r2.onload=async()=>{try{$('#rt').value=await readBackupXlsx(new Uint8Array(r2.result));toast('Đã nạp file '+f.name+'. Bấm Khôi phục để ghi đè.')}catch(e){toast(e.message)}};r2.readAsArrayBuffer(f);return}const r=new FileReader();r.onload=()=>{$('#rt').value=r.result;toast('Đã nạp file '+f.name+'. Bấm Khôi phục để ghi đè.')};r.readAsText(f)};
   D.onclick=async e=>{const a=e.target.closest('[data-a]');if(!a)return;
     if(a.dataset.a==='close')D.close();if(a.dataset.a==='mail')backupMail();if(a.dataset.a==='perm'){askStore();D.close()}
     if(a.dataset.a==='copy'){toast(await copyText(JSON.stringify({app:'kho-phu-tung',v:2,at:Date.now(),cur:'RMB',prods:S.prods,moves:S.moves}))?'Đã sao chép dữ liệu sao lưu':'Không sao chép được')}
