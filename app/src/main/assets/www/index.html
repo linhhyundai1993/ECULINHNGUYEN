@@ -771,7 +771,8 @@ function drawForm(){S.catNeed=false;S.pay='ok';
   $('#alls').onclick=e=>{const b=e.target.closest('[data-t]');if(b){pick({code:b.dataset.t});const c=$('#fc');if(c){c.value=b.dataset.t;c.dispatchEvent(new Event('change'))}}};drawAlls();
   $('#trBox').onclick=e=>{const b=e.target.closest('.trv');if(!b||!b.dataset.n)return;const n=$('#fn');if(n){n.value=b.dataset.n.charAt(0).toUpperCase()+b.dataset.n.slice(1);toast('Đã điền tên hàng: '+n.value)}};drawTr();
   ['fc','fq','fp','fs'].forEach(id=>{const el=$('#'+id);if(el)el.addEventListener('input',live)});
-  attachSug($('#fc'),sugCodes);attachSug($('#fk'),sugCusts);
+  attachSug($('#fc'),sugCodes);
+  $('#have').addEventListener('click',e=>{const b=e.target.closest('[data-sk]');if(!b)return;const pk=b.dataset.sk,p=S.prods[pk];if(!p)return;$('#fc').value=p.code;setCat(catOf(pk));fillKnown(true);toast('Đã chọn mã '+p.code+' ('+catName(catOf(pk))+')')});attachSug($('#fk'),sugCusts);
   $('#fc').addEventListener('input',()=>{if(S.catNeed){S.catNeed=false;setCat(S.cat)}});
   $('#fc').addEventListener('change',fillKnown);
   {const el=$('#fp');if(el)el.addEventListener('blur',()=>{el.value=numY(el.value)?fmtY(numY(el.value)):''})}
@@ -820,7 +821,7 @@ function setCat(c){S.cat=c;S.catNeed=false;S.catSet=true;{const lb=document.quer
 /* sau khi quét / gõ xong mã: tự chuyển đúng nhóm, hỏi Cũ hay Mới nếu chưa rõ */
 function autoCat(code){
   const b=key(code);S.catNeed=false;if(!b)return;
-  {const ex=CATS.map(([c])=>c).filter(c=>S.prods[pkey(code,c)]);if(ex.length===1){setCat(ex[0]);return}/* mã đã có trong đúng 1 danh mục: chọn luôn */}
+  {const ex=CATS.map(([c])=>c).filter(c=>S.prods[pkey(code,c)]);if(ex.length===1){setCat(ex[0]);return}/* mã đã có trong đúng 1 danh mục: chọn luôn */if(S.tab==='out'&&!ex.length)return;/* xuất mã chưa có: để hiện gợi ý mã đúng */}
   const t=kindOf(code);if(!t||kindOfCat(S.cat)===t)return;
   if(SINGLE[t]){setCat(t);return}
   const [,o,n]=KIND[t],qo=(S.prods[b+'_'+o]||{}).qty||0,qn=(S.prods[b+'_'+n]||{}).qty||0;
@@ -846,6 +847,12 @@ function fillKnown(keep){
   const fp=$('#fp');if(fp&&!fp.value&&p.price)fp.value=fmtY(p.price);
   const fs=$('#fs');if(fs&&!fs.value&&p.sell)fs.value=fmt(p.sell);live();
 }
+/* mã gần giống trong kho (để xuất đúng mã đã nhập) */
+function simCodes(code){const k=key(code);if(!k)return [];const dg=k.replace(/[A-Z]/g,''),R=[];
+  for(const [pk,p] of Object.entries(S.prods)){const b=key(p.code);let sc=9;
+    if(b===k)sc=0;else if(k.length>=3&&(b.includes(k)||k.includes(b)&&b.length>=3))sc=1;else if(dg.length>=3&&b.replace(/[A-Z]/g,'')===dg)sc=2;else if(lev(k,b)<=2)sc=3;
+    if(sc<9)R.push([pk,p,sc])}
+  return R.sort((a,b)=>a[2]-b[2]||(b[1].qty||0)-(a[1].qty||0)).slice(0,6).map(r=>[r[0],r[1]])}
 function live(){
   const out=S.tab==='out',k=pkey($('#fc').value,S.cat),p=S.prods[k],have=p?p.qty:0,q=Math.max(0,parseInt($('#fq').value)||0);
   drawPc();drawBrands();const H=$('#have');
@@ -854,13 +861,14 @@ function live(){
   else{
     const after=out?have-q:have+q;
     H.innerHTML=`<span>${esc(catName(S.cat))}: trong kho hiện có <b>${fmt(have)}</b> cái${p?'':' (mã mới)'}</span><span class="${after<0?'warn':''}">${after<0?'Không đủ hàng để xuất':'Sau khi '+(out?'xuất':'nhập')+' còn: <b>'+fmt(after)+'</b>'}</span>`;
+    if(out&&!p){const sg=simCodes($('#fc').value);H.innerHTML=`<span class="warn">Mã “${esc($('#fc').value.trim())}” ${S.catSet?'không có trong '+esc(catName(S.cat)):'chưa có trong kho'}. Xuất hàng phải đúng mã đã nhập.</span>`+(sg.length?'<span style="width:100%">Có phải mã này? Chạm để chọn:</span><div class="chips" style="width:100%">'+sg.map(([pk,x])=>`<button type="button" class="chip code" data-sk="${esc(pk)}">${esc(x.code)}<small>${esc(catName(catOf(pk)))} · còn ${fmt(x.qty)} cái${x.name?' · '+esc(x.name):''}</small></button>`).join('')+'</div>':'<span>Không thấy mã nào gần giống. Kiểm tra lại mã, hoặc tìm trong Tồn kho.</span>')}
   }
   const fp=$('#fp'),price=fp?numY(fp.value):(p?p.price:0),sell=num($('#fs').value),cost=p?p.price:0;
   $('#sum').innerHTML=out
     ?(sell?`Thành tiền bán: ${fmt(sell)} VND × ${q} = <b>${fmt(sell*q)} VND</b>`:'Nhập giá bán để tính tiền khách trả')+(cost?`<br>Giá nhập: ${fmtY(cost)} ¥/cái`:'')
       +(S.pay==='no'?(()=>{const pre=num(($('#fpre')||{}).value),d=sell*q-pre,dt=($('#fdt')||{}).value;return `<br><span class="debtv">${d<0?'Số tiền trả trước lớn hơn thành tiền':'Khách nợ: '+fmt(d)+' VND'}</span>${dt?' · ngày nợ '+esc(dmy(new Date(dt+'T12:00'))):''}${$('#fk')&&!$('#fk').value.trim()?'<br><span class="debtv">Cần ghi tên khách hàng để theo dõi nợ</span>':''}`})():'')
     :`Thành tiền nhập: ${fmtY(price)} ¥ × ${q} = <b>${fmtY(price*q)} ¥</b>`;
-  if(!S.catSet&&k){const H2=$('#have');if(H2)H2.innerHTML='<span class="warn">Chưa chọn danh mục '+(out?'xuất':'nhập')+'. Chạm một danh mục ở trên (Phụ tùng, Kim phun cũ…) rồi mới lưu được.</span>'}
+  if(!S.catSet&&k&&!(out&&!p)){const H2=$('#have');if(H2)H2.innerHTML='<span class="warn">Chưa chọn danh mục '+(out?'xuất':'nhập')+'. Chạm một danh mục ở trên (Phụ tùng, Kim phun cũ…) rồi mới lưu được.</span>'}
   $('#go').disabled=!k||!S.catSet||S.catNeed||(out&&S.pay==='no'&&(!$('#fk').value.trim()||num($('#fpre').value)>num($('#fs').value)*q||!num($('#fs').value)))||(out&&q<1)||(out&&q>have)||!canWrite;
   if(!out)$('#go').textContent=q>0?'Xác nhận nhập hàng':'Lưu mã hàng (số lượng 0)';
 }
@@ -1807,7 +1815,7 @@ function thDlg(){const M=$('#menu'),t=thGet();
       M.querySelectorAll('[data-pal]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.pal===t2.pal));M.querySelectorAll('[data-mode]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.mode===t2.mode))}};
   try{M.showModal()}catch(e){}}
 document.getElementById('thB').onclick=thDlg;
-const APPV='8.5';/* số phiên bản phần mềm */
+const APPV='8.6';/* số phiên bản phần mềm */
 {let v=APPV;try{if(window.NativeApp&&window.NativeApp.version)v=window.NativeApp.version()||APPV}catch(e){}const el=document.getElementById('ver');if(el)el.textContent='v'+v}
 const NN={ready:false,seen:new Set(),debt:{},n:0};
 function notify(title,text){try{if(window.NativeNotify)window.NativeNotify.show(100+(NN.n++%400),title,text)}catch(e){}}
