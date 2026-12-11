@@ -1769,13 +1769,13 @@ async function custBook(ym,only){const X=await loadXlsx(),wb=X.utils.book_new(),
   for(const [ck,c] of list){const ms=c.ms.filter(m=>m.ts>=from&&m.ts<to).sort((a,b)=>a.ts-b.ts),old=c.ms.filter(m=>m.ts<from).reduce((s,m)=>s+debtOf(m),0);
     const t=ms.reduce((s,m)=>s+totOf(m),0),pd=ms.reduce((s,m)=>s+paidOf(m),0),dd=ms.reduce((s,m)=>s+debtOf(m),0);
     sumRows.push([c.name,ms.length,ms.reduce((s,m)=>s+m.qty,0),t,pd,dd,old,c.debt,c.since?dmy(c.since):'']);
-    const a=[['BẢNG KÊ HÀNG XUẤT CHO KHÁCH: '+c.name],['Khách hàng: '+c.name+'   ·   Kỳ: '+lbl+'   ·   Ngày xuất file: '+dmy(Date.now())+' '+new Date().toTimeString().slice(0,5)],[],['STT','Ngày xuất','Giờ','Mã hàng','Tên hàng','Danh mục','Hãng','Số lượng (cái)','Giá bán 1 cái (VND)','Thành tiền (VND)','Đã trả (VND)','Còn nợ (VND)','Tình trạng','Ngày trả tiền','Ghi chú']]
-      .concat(ms.map((m,i)=>{const d=debtOf(m),pr=S.prods[m.key]||{};return [i+1,dmy(m.ts),new Date(m.ts).toTimeString().slice(0,5),m.code,m.name||pr.name||'',catName(catOf(m.key)),pr.brand||'',m.qty,m.sell||0,totOf(m),paidOf(m),d,d?'Nợ từ '+dmy(m.ts):'Đã thanh toán',plOf(m).map(x=>dmy(x.t)+': '+fmt(x.a)).join('\n'),m.note||'']}));
+    const a=[['BẢNG KÊ HÀNG XUẤT CHO KHÁCH: '+c.name],['Khách hàng: '+c.name+'   ·   Kỳ: '+lbl+'   ·   Ngày xuất file: '+dmy(Date.now())+' '+new Date().toTimeString().slice(0,5)],[],['STT','Ngày xuất','Giờ','Mã hàng','Tên hàng','Danh mục','Hãng','Số lượng (cái)','Giá bán 1 cái (VND)','Thành tiền (VND)','Đã trả (VND)','Còn nợ (VND)','Tình trạng','Ngày trả tiền']]
+      .concat(ms.map((m,i)=>{const d=debtOf(m),pr=S.prods[m.key]||{};return [i+1,dmy(m.ts),new Date(m.ts).toTimeString().slice(0,5),m.code,m.name||pr.name||'',catName(catOf(m.key)),pr.brand||'',m.qty,m.sell||0,totOf(m),paidOf(m),d,d?'Nợ từ '+dmy(m.ts):'Đã thanh toán',plOf(m).map(x=>dmy(x.t)+': '+fmt(x.a)).join('\n')]}));
     if(!ms.length)a.push(['','(Không có lần xuất nào trong '+lbl+')']);
     a.push([],['','TỔNG TRONG KỲ','','','','','',ms.reduce((s,m)=>s+m.qty,0),'',t,pd,dd]);
     if(ym)a.push(['','Nợ các tháng trước','','','','','','','','','',old]);
     a.push(['','TỔNG NỢ HIỆN TẠI','','','','','','','','','',c.debt,c.since?'Nợ từ '+dmy(c.since):'']);
-    const w=X.utils.aoa_to_sheet(a);w['!cols']=[{wch:5},{wch:11},{wch:6},{wch:18},{wch:22},{wch:14},{wch:12},{wch:10},{wch:15},{wch:16},{wch:14},{wch:14},{wch:16},{wch:30},{wch:18}];
+    const w=X.utils.aoa_to_sheet(a);w['!cols']=[{wch:5},{wch:11},{wch:6},{wch:18},{wch:22},{wch:14},{wch:12},{wch:10},{wch:15},{wch:16},{wch:14},{wch:14},{wch:16},{wch:30}];
     moneyFmt(X,w,[8,9,10,11],4);
     let nm=c.name.replace(/[\[\]:*?\/\\]/g,' ').trim().slice(0,28)||'Khach',i=2;while(used.has(nm.toLowerCase()))nm=nm.slice(0,26)+' '+(i++);used.add(nm.toLowerCase());
     if(!only&&used.size===1){/* trang tổng hợp đứng đầu, thêm sau khi xong */}
@@ -1852,7 +1852,7 @@ function thDlg(){const M=$('#menu'),t=thGet();
       M.querySelectorAll('[data-pal]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.pal===t2.pal));M.querySelectorAll('[data-mode]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.mode===t2.mode))}};
   try{M.showModal()}catch(e){}}
 document.getElementById('thB').onclick=thDlg;
-const APPV='9.4';/* số phiên bản phần mềm */
+const APPV='9.5';/* số phiên bản phần mềm */
 {let v=APPV;try{if(window.NativeApp&&window.NativeApp.version)v=window.NativeApp.version()||APPV}catch(e){}const el=document.getElementById('ver');if(el)el.textContent='v'+v}
 const NN={ready:false,seen:new Set(),debt:{},n:0};
 function notify(title,text){try{if(window.NativeNotify)window.NativeNotify.show(100+(NN.n++%400),title,text)}catch(e){}}
