@@ -954,7 +954,7 @@ async function drawTr(){const B=$('#trBox');if(!B)return;const L=labelLines();if
   if(!window.NativeTr){R.forEach(r=>{if(!r[1])r[1]=r[2].map(x=>x[1]).join(' ')||'(cần app Android để dịch)'});paint();return}
   for(const r of R){if(r[1])continue;try{r[1]=await trText(r[0])}catch(e){r[1]=r[2].map(x=>x[1]).join(' ')||'(chưa dịch được – cần mạng lần đầu để tải gói dịch)'}paint()}}
 function addAlls(txt){S.ltxt=(S.ltxt||[]).concat(String(txt||'').split('\n').filter(l=>l&&!/^#\d/.test(l)));clearTimeout(addAlls.t);addAlls.t=setTimeout(drawTr,400);S.alls=S.alls||[];const have=new Set(S.alls.map(key));const push=t=>{t=t.trim().replace(/\s+/g,' ').replace(/^[^0-9A-Za-z]+|[^0-9A-Za-z]+$/g,'');const k=key(t);
-    if(!t||k.length<4||k.length>20||/^(QTY|SL|NO)\b/i.test(t)||!/\d/.test(k)||have.has(k)||/[\u3400-\u9fff\uac00-\ud7af]/.test(t))return;have.add(k);S.alls.push(t)};
+    if(!t||k.length<3||(k.length<4&&!/[A-Z]/i.test(k))||k.length>20||/^(QTY|SL|NO)\b/i.test(t)||!/\d/.test(k)||have.has(k)||/[\u3400-\u9fff\uac00-\ud7af]/.test(t))return;have.add(k);S.alls.push(t)};
   for(const l of String(txt||'').split('\n')){if(/^#\d/.test(l))continue;push(l);const w=l.split(/[\s:;,()\/]+/).filter(Boolean);w.forEach(push);
     for(let i=0;i+1<w.length;i++)if(/\d/.test(w[i])&&/\d/.test(w[i+1]))push(w[i]+' '+w[i+1])}
   if(S.alls.length>40)S.alls.length=40;drawAlls()}
@@ -1096,7 +1096,7 @@ $('#sTorch').onclick=async()=>{try{const tr=SC.stream.getVideoTracks()[0];SC.tor
 /* tách mã hàng từ chữ đọc được */
 const NAMES=[[/FUEL FILTER/i,'Lọc nhiên liệu'],[/OIL FILTER/i,'Lọc dầu'],[/AIR (FILTER|CLEANER)/i,'Lọc gió'],[/RELIEF|LIMITER|限压阀|泄压阀/i,'Van an toàn (van xả áp)'],[/SUCTION CONTROL/i,'Van định lượng (SCV)'],[/孔式喷油嘴|喷油嘴|喷嘴|NOZZLE|DLLA|DSLA|DLLP/i,'Béc phun (nozzle)'],[/压力传感器|PRESSURE SENSOR|传感器/i,'Cảm biến áp suất ray'],
   [/计量单元|计量阀|IMV|SCV|METERING/i,'Van định lượng (SCV/IMV)'],[/喷油器|INJECTOR/i,'Kim phun'],[/控制阀|VALVE|阀/i,'Van điều khiển'],[/高压泵|PUMP/i,'Bơm cao áp']];
-const BRANDS=[[/HYUNDAI|MOBIS|현대/i,'Hyundai chính hãng'],[/\bKIA\b|기아/i,'Kia chính hãng'],[/TOYOTA/i,'Toyota chính hãng'],[/ISUZU/i,'Isuzu chính hãng'],[/BOSCH|博世/i,'Bosch'],[/DENSO|电装|電装/i,'Denso'],[/DELPHI|德尔福/i,'Delphi'],[/SIEMENS|CONTINENTAL/i,'Siemens/Continental']];
+const BRANDS=[[/LINSHI/i,'Linshi'],[/HYUNDAI|MOBIS|현대/i,'Hyundai chính hãng'],[/\bKIA\b|기아/i,'Kia chính hãng'],[/TOYOTA/i,'Toyota chính hãng'],[/ISUZU/i,'Isuzu chính hãng'],[/BOSCH|博世/i,'Bosch'],[/DENSO|电装|電装/i,'Denso'],[/DELPHI|德尔福/i,'Delphi'],[/SIEMENS|CONTINENTAL/i,'Siemens/Continental']];
 const BAD=/^(MADE|TURKEY|INDIA|CHINA|GERMANY|PART|PARTNO|PARTNAME|NOZZLE|BOSCH|DENSO|DELPHI|TECHNOLOGIES|ERC|EAC|ROBERT|GMBH|KARLSRUHE|STPCS|PCS|CRIMVKIT|MONACO|FABRIQUE|INDE|X\d+|\d{1,3})$/;
 /* mã gần giống mã đã có trong kho (đọc sai 1–2 ký tự) */
 function lev(a,b){if(Math.abs(a.length-b.length)>2)return 9;const d=[];for(let i=0;i<=a.length;i++){d[i]=[i];for(let j=1;j<=b.length;j++)d[i][j]=i?Math.min(d[i-1][j]+1,d[i][j-1]+1,d[i-1][j-1]+(a[i-1]===b[j-1]?0:1)):j}return d[a.length][b.length]}
@@ -1136,6 +1136,8 @@ function parse(lines,text){
   for(const m of U.matchAll(/\bF ?00 ?R ?([0-9A-Z]{3}) ?(\d{1,2})\b/g))add(m[0],25);
   // 1465ZS0130-000 / 0928400818-000
   for(const m of U.matchAll(/\b([0-9A-Z]{10})-0{3}\b/g))add(m[1],55);
+  // Căn đệm / shim có độ dày: B31 1.26 (LINSHI…)
+  for(const m of U.matchAll(/(?:^|[^0-9A-Z])([A-Z]{1,3}\d{1,4}[A-Z]?)[ \n]+(\d[.,]\d{1,3})(?![0-9])/gm))add(m[1]+' '+m[2].replace(',','.'),66);
   // Hyundai/Kia (Mobis), Toyota, Nissan: 31945 45700 / 31922-2E900 / 23670-30400
   for(const m of U.matchAll(/(?:^|[^0-9A-Z])(\d{5})( ?- ?| )([0-9A-Z]{5})(?![0-9A-Z])/gm))if(/\d/.test(m[3]))add(m[1]+(m[2].includes('-')?'-':' ')+m[3],64);
   // Isuzu 8-97306044-0
@@ -1152,6 +1154,9 @@ function parse(lines,text){
     for(const w of l.split(/[ ]{2,}|[,;:]/)){const t=w.trim();if(!/^[A-Z0-9][A-Z0-9\-]{2,14}$/.test(t))continue;
       const k=key(t);if(/^\d{5,7}$/.test(k))continue;/* mảnh mã vạch */if(/^-|-0{3}$/.test(t)||(/-\d{3}$/.test(t)&&k.length<=4))continue;
       add(t,(/[A-Z]/.test(k)&&/\d/.test(k)?30:/^\d{8}$/.test(k)?28:10)+(k.length>=6?5:0))}}
+  /* chưa tìm được mã nào: lấy các mã ngắn kiểu chữ + số (B31, CP1, G3563…) */
+  if(!out.length)for(const m of U.matchAll(/(?:^|[^0-9A-Z])([A-Z]{1,3}\d{1,5}[A-Z]?|\d{1,3}[A-Z]{1,3}\d{0,4})(?![0-9A-Z])/gm)){const c=m[1],k=key(c);
+    if(k.length>=2&&!seen.has(k)&&/\d/.test(k)&&/[A-Z]/.test(k)&&!/^(X\d+|M\d+|R\d+)$/.test(k)){seen.add(k);out.push({code:S.prods[k]?S.prods[k].code:c,score:hasCode(k)?130:30})}}
   for(const n of NEAR)if(!seen.has(n.k)){seen.add(n.k);out.push({code:n.code,score:n.score})}
   out.sort((a,b)=>b.score-a.score);
   let qty=0;const q=T.match(/(?:QTY|数量|數量)[:：]?\s*\n?\s*(\d{1,3})\b|(\d+)\s*只|\bX\s?(\d{1,3})\b|(\d+)\s*St\s*\/\s*Pcs?/i);if(q)qty=+(q[1]||q[2]||q[3]||q[4]||q[5])||0;
@@ -1802,7 +1807,7 @@ function thDlg(){const M=$('#menu'),t=thGet();
       M.querySelectorAll('[data-pal]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.pal===t2.pal));M.querySelectorAll('[data-mode]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.mode===t2.mode))}};
   try{M.showModal()}catch(e){}}
 document.getElementById('thB').onclick=thDlg;
-const APPV='8.4';/* số phiên bản phần mềm */
+const APPV='8.5';/* số phiên bản phần mềm */
 {let v=APPV;try{if(window.NativeApp&&window.NativeApp.version)v=window.NativeApp.version()||APPV}catch(e){}const el=document.getElementById('ver');if(el)el.textContent='v'+v}
 const NN={ready:false,seen:new Set(),debt:{},n:0};
 function notify(title,text){try{if(window.NativeNotify)window.NativeNotify.show(100+(NN.n++%400),title,text)}catch(e){}}
