@@ -431,9 +431,21 @@ S.cat='';S.catSet=false;/* phải chọn danh mục trước khi nhập */
 let db=null,sample=null,canWrite=true;
 
 /* ---------- lưu trữ: db chung, nếu không có thì lưu trên máy ---------- */
-async function loadLocal(){try{S.imgs=JSON.parse(localStorage.getItem('kho.imgs')||'{}')||{}}catch(e){S.imgs={}}try{const raw=localStorage.getItem('kho.v1');
+/* ảnh lưu trong IndexedDB (bộ nhớ lớn của điện thoại), không dùng localStorage nhỏ 5 MB nữa */
+const IDB={db:null};
+function idbOpen(){if(IDB.p)return IDB.p;IDB.p=new Promise((res,rej)=>{try{const r=indexedDB.open('kho-phu-tung',1);r.onupgradeneeded=()=>r.result.createObjectStore('kv');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)}catch(e){rej(e)}});return IDB.p}
+async function idbGet(k){try{const db=await idbOpen();return await new Promise(res=>{const q=db.transaction('kv').objectStore('kv').get(k);q.onsuccess=()=>res(q.result);q.onerror=()=>res(undefined)})}catch(e){return undefined}}
+async function idbSet(k,v){try{const db=await idbOpen();await new Promise(res=>{const t=db.transaction('kv','readwrite');t.objectStore('kv').put(v,k);t.oncomplete=res;t.onerror=res})}catch(e){}}
+async function idbDel(k){try{const db=await idbOpen();await new Promise(res=>{const t=db.transaction('kv','readwrite');t.objectStore('kv').delete(k);t.oncomplete=res;t.onerror=res})}catch(e){}}
+/* dọn localStorage cũ: chuyển ảnh sang IndexedDB, bỏ ảnh khỏi bản lưu tạm */
+const MIG=(async()=>{try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
+  try{const li=localStorage.getItem('kho.imgs');if(li){const o=JSON.parse(li)||{},cur=(await idbGet('imgs'))||{};await idbSet('imgs',Object.assign(o,cur));localStorage.removeItem('kho.imgs')}}catch(e){}
+  try{for(let i=localStorage.length-1;i>=0;i--){const k=localStorage.key(i);if(!k)continue;
+    if(k.startsWith('kho.big.')){const v=localStorage.getItem(k);await idbSet('big.'+k.slice(8),v);localStorage.removeItem(k)}
+    else if(k.startsWith('kho.cache.')){const v=JSON.parse(localStorage.getItem(k)||'null');if(v&&v.imgs){await idbSet('cimgs.'+k.slice(10),v.imgs);delete v.imgs;localStorage.setItem(k,JSON.stringify(v))}}}}catch(e){}})();
+async function loadLocal(){S.imgs={};try{await MIG}catch(e){}try{S.imgs=(await idbGet('imgs'))||{};IDB.imgs=Object.assign({},S.imgs)}catch(e){}try{const raw=localStorage.getItem('kho.v1');
   const d=JSON.parse(raw||'{}');S.prods=d.prods||{};S.moves=d.moves||[]}catch(e){}}
-function saveImgs(){try{localStorage.setItem('kho.imgs',JSON.stringify(S.imgs||{}))}catch(e){toast('Bộ nhớ ảnh đầy')}}
+function saveImgs(){clearTimeout(saveImgs.t);saveImgs.t=setTimeout(()=>idbSet('imgs',S.imgs||{}),1500)}
 function saveLocal(){const v=JSON.stringify({prods:S.prods,moves:S.moves.slice(0,5000)});try{localStorage.setItem('kho.v1',v)}catch(e){toast('Bộ nhớ đầy, không lưu được!')}}
 const modeEl=$('#mode');
 modeEl.textContent='Lưu trên máy này';
@@ -444,13 +456,16 @@ modeEl.textContent='Lưu trên máy này';
   const ac=new AbortController(),t=setTimeout(()=>ac.abort(),/imgsL/.test(String(u))?40000:15000);return _f(u,Object.assign({},o,{signal:ac.signal})).finally(()=>clearTimeout(t))}}
 const FB=Object.assign({key:'AIzaSyCmZ-QLJuU0p-z38ypGUlNs2aTgHci_8ak',db:'https://may-chu-kho-hang-default-rtdb.asia-southeast1.firebasedatabase.app',
   auth:'https://identitytoolkit.googleapis.com/v1/accounts:',tok:'https://securetoken.googleapis.com/v1/token'},window.__FBTEST||{});
-const LS={get:k=>{try{return JSON.parse(localStorage.getItem(k)||'null')}catch(e){return null}},set:(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+const LS={get:k=>{try{return JSON.parse(localStorage.getItem(k)||'null')}catch(e){return null}},set:(k,v)=>{const s=JSON.stringify(v);try{localStorage.setItem(k,s)}catch(e){try{for(let i=localStorage.length-1;i>=0;i--){const x=localStorage.key(i);if(x&&x!==k&&(x.startsWith('kho.cache.')||x.startsWith('kho.big.')||x==='kho.imgs'))localStorage.removeItem(x)}localStorage.setItem(k,s)}catch(e2){}}}};
 const DEV=LS.get('kho.dev')||(()=>{const d=Math.random().toString(36).slice(2,10);LS.set('kho.dev',d);return d})();
 const CL={on:false,uid:'',email:'',id:'',refresh:'',exp:0,R:{prods:{},moves:{}},out:[],es:null,live:false,flushing:false,err:false};
 const normR=d=>({prods:(d&&typeof d.prods==='object'&&d.prods)||{},moves:(d&&typeof d.moves==='object'&&d.moves)||{},imgs:(d&&typeof d.imgs==='object'&&d.imgs)||{}});
 const base=()=>FB.db+'/kho/'+(CL.shop||CL.uid);
 function saveSess(){LS.set('kho.auth',CL.on?{uid:CL.uid,shop:CL.shop||CL.uid,email:CL.email,id:CL.id,refresh:CL.refresh,exp:CL.exp}:null)}
-function saveCache(){if(CL.on){const k=CL.shop||CL.uid;LS.set('kho.cache.'+k,CL.R);LS.set('kho.out.'+k,CL.out)}}
+function saveCache(){if(CL.on){const k=CL.shop||CL.uid,R=Object.assign({},CL.R);delete R.imgs;delete R.imgsL;LS.set('kho.cache.'+k,R);LS.set('kho.out.'+k,CL.out);
+  clearTimeout(saveCache.t);saveCache.t=setTimeout(()=>idbSet('cimgs.'+k,CL.R.imgs||{}),2000)}}
+/* mở lại app: lấy ảnh đã lưu trong IndexedDB cho bản lưu tạm */
+async function cacheImgs(){if(!CL.on)return;const k=CL.shop||CL.uid,im=await idbGet('cimgs.'+k);if(im&&CL.on&&(CL.shop||CL.uid)===k){CL.R.imgs=Object.assign({},im,CL.R.imgs||{});try{derive()}catch(e){}}}
 function setPath(o,path,val){if(!path){const n=normR(val);o.prods=n.prods;o.moves=n.moves;o.imgs=n.imgs;return}
   const ps=path.split('/');let cur=o;for(let i=0;i<ps.length-1;i++){if(!cur[ps[i]]||typeof cur[ps[i]]!=='object')cur[ps[i]]={};cur=cur[ps[i]]}
   if(val===null||val===undefined)delete cur[ps[ps.length-1]];else cur[ps[ps.length-1]]=val}
@@ -487,7 +502,7 @@ function toOps(loc,remote,tag){const ops=[],sum={},lp=(loc&&loc.prods)||{},lm=(l
   for(const [k,p] of Object.entries(lp)){if(!p||!/^[A-Z0-9]+(_[A-Z]+)?$/.test(k))continue;
     if(!remote.prods[k]||(+remote.prods[k].updated||0)<(+p.updated||0))ops.push(['prods/'+k,stripP(p)]);
     const diff=(+p.qty||0)-(sum[k]||0),id='adj-'+k+'-'+tag;if(diff&&!remote.moves[id])ops.push(['moves/'+id,{key:k,code:p.code||k,name:p.name||'',type:'adj',qty:diff,ts:1,dev:DEV}])}
-  try{const li=JSON.parse(localStorage.getItem('kho.imgs')||'{}')||{};for(const [k,v] of Object.entries(li))if(!(remote.imgs||{})[k]&&lp[k])ops.push(['imgs/'+k,v])}catch(e){}
+  try{const li=IDB.imgs||{};for(const [k,v] of Object.entries(li))if(!(remote.imgs||{})[k]&&lp[k])ops.push(['imgs/'+k,v])}catch(e){}
   return ops}
 async function flush(){if(CL.flushing||!CL.on)return;CL.flushing=true;CL.fT=Date.now();let deny=0;
   try{while(CL.on&&CL.out.length){const op=CL.out[0],t=await token();
@@ -706,10 +721,10 @@ function thumbOf(src,cb,m,q){const im=new Image();im.onload=()=>{m=m||480;const 
 /* ảnh hàng: ảnh nhỏ để hiện danh sách (đồng bộ ngay) + ảnh nét 1600px để xem to (chỉ tải khi mở xem) */
 const BIG={};
 function saveImgFull(k,src,done){thumbOf(src,small=>thumbOf(src,big=>{BIG[k]=big;S.imgs=S.imgs||{};S.imgs[k]=small;
-    if(CL.on)putMany([['imgs/'+k,small],['imgsL/'+k,big]]);else{try{localStorage.setItem('kho.big.'+k,big)}catch(e){}saveImgs();render()}done&&done()},1600,.85),320,.72)}
-async function bigImg(k){if(BIG[k])return BIG[k];try{const l=localStorage.getItem('kho.big.'+k);if(l)return BIG[k]=l}catch(e){}
-  if(!CL.on)return null;try{const t=await token();const r=await fetch(base()+'/imgsL/'+encodeURIComponent(k)+'.json?auth='+encodeURIComponent(t));if(r.ok){const v=await r.json();if(typeof v==='string')return BIG[k]=v}}catch(e){}return null}
-function setImg(k,data){S.imgs=S.imgs||{};if(data)S.imgs[k]=data;else{delete S.imgs[k];delete BIG[k];try{localStorage.removeItem('kho.big.'+k)}catch(e){}}
+    idbSet('big.'+k,big);if(CL.on)putMany([['imgs/'+k,small],['imgsL/'+k,big]]);else{saveImgs();render()}done&&done()},1600,.85),320,.72)}
+async function bigImg(k){if(BIG[k])return BIG[k];try{const l=await idbGet('big.'+k);if(l)return BIG[k]=l}catch(e){}
+  if(!CL.on)return null;try{const t=await token();const r=await fetch(base()+'/imgsL/'+encodeURIComponent(k)+'.json?auth='+encodeURIComponent(t));if(r.ok){const v=await r.json();if(typeof v==='string'){idbSet('big.'+k,v);return BIG[k]=v}}}catch(e){}return null}
+function setImg(k,data){S.imgs=S.imgs||{};if(data)S.imgs[k]=data;else{delete S.imgs[k];delete BIG[k];idbDel('big.'+k)}
   if(CL.on)putMany(data?[['imgs/'+k,data]]:[['imgs/'+k,null],['imgsL/'+k,null]]);else{saveImgs();render()}}
 async function saveProd(k,patch){
   const p=Object.assign({},S.prods[k],patch,{updated:Date.now()});
@@ -1817,7 +1832,7 @@ function thDlg(){const M=$('#menu'),t=thGet();
       M.querySelectorAll('[data-pal]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.pal===t2.pal));M.querySelectorAll('[data-mode]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.mode===t2.mode))}};
   try{M.showModal()}catch(e){}}
 document.getElementById('thB').onclick=thDlg;
-const APPV='8.8';/* số phiên bản phần mềm */
+const APPV='8.9';/* số phiên bản phần mềm */
 {let v=APPV;try{if(window.NativeApp&&window.NativeApp.version)v=window.NativeApp.version()||APPV}catch(e){}const el=document.getElementById('ver');if(el)el.textContent='v'+v}
 const NN={ready:false,seen:new Set(),debt:{},n:0};
 function notify(title,text){try{if(window.NativeNotify)window.NativeNotify.show(100+(NN.n++%400),title,text)}catch(e){}}
@@ -1942,7 +1957,7 @@ loadLocal().then(()=>{let ss=LS.get('kho.auth');
    else if(le&&$('#ge')&&!$('#ge').value){$('#ge').value=le;setTimeout(()=>{try{$('#gp').focus()}catch(e){}},300)}}
   if(ss&&ss.uid&&ss.refresh){const sh=ss.shop||ss.uid;Object.assign(CL,{on:true,uid:ss.uid,shop:sh,email:ss.email||'',id:ss.id||'',refresh:ss.refresh,exp:+ss.exp||0,
       R:LS.get('kho.cache.'+sh),out:LS.get('kho.out.'+sh)||[]});
-    if(CL.R){CL.R=normR(CL.R);startCloud(false)}else{CL.R={prods:{},moves:{}};startCloud(true).catch(()=>{CL.err=true;setStatus();setTimeout(()=>startCloud(true).catch(()=>{}),15000)})}}
+    if(CL.R){CL.R=normR(CL.R);cacheImgs();startCloud(false)}else{CL.R={prods:{},moves:{}};startCloud(true).catch(()=>{CL.err=true;setStatus();setTimeout(()=>startCloud(true).catch(()=>{}),15000)})}}
   setStatus();render()});
 addEventListener('online',()=>{if(CL.on){flush();if(!CL.live)listen()}});
 setInterval(()=>{if(CL.on){if(CL.out.length)flush();if(!CL.live)listen()}},30000);
