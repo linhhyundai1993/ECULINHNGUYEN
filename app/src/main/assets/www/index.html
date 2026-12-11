@@ -566,7 +566,7 @@ const netWhy=e=>!navigator.onLine?'Điện thoại đang mất mạng (Wi-Fi / 4
 const SG={first:true,bad:0,shown:false,notified:false};
 function syncOk(){return CL.on&&navigator.onLine&&CL.live&&!CL.err}
 function syncGate(){const Y=$('#sync');if(!Y)return;if(!CL.on){Y.hidden=true;SG.shown=false;SG.bad=0;return}
-  if(syncOk()){if(SG.first)setTimeout(()=>{try{bkPrompt()}catch(e){}},2500);if(SG.offline){SG.offline=false;notify('Đã đồng bộ lại','Có kết nối máy chủ, đã gửi các thay đổi làm lúc OFFLINE.');toast('Đã có kết nối, đồng bộ lại các thay đổi OFFLINE')}else if(SG.shown&&!SG.first)toast('Đã đồng bộ lại với máy chủ');
+  if(syncOk()){if(SG.first){setTimeout(()=>{try{bkPrompt()}catch(e){}},2500);setTimeout(()=>{try{syncNotes()}catch(e){}},4000)}if(SG.offline){SG.offline=false;notify('Đã đồng bộ lại','Có kết nối máy chủ, đã gửi các thay đổi làm lúc OFFLINE.');toast('Đã có kết nối, đồng bộ lại các thay đổi OFFLINE')}else if(SG.shown&&!SG.first)toast('Đã đồng bộ lại với máy chủ');
     Y.hidden=true;SG.shown=false;SG.first=false;SG.bad=0;SG.notified=false;SG.retry=0;drawOff();return}
   if(SG.offline){Y.hidden=true;drawOff();return}
   if(document.hidden)return;/* app đang chạy nền: không báo */
@@ -593,7 +593,7 @@ async function makeBackup(){const d=new Date(),tag=pad2(d.getDate())+'-'+pad2(d.
     ['Số khách hàng',CV.length,''],['Tiền bán tất cả khách (VND)',tt,''],['Khách đã thanh toán (VND)',tp,''],['Khách còn nợ (VND)',td,CV.filter(c=>c.debt>0).length+' khách'],['Thay đổi chưa gửi lên máy chủ',CL.out.length,CL.out.length?'sẽ gửi khi có kết nối':''],
     ['Khôi phục vào app','','Tồn kho > Sao lưu / Khôi phục > Chọn file sao lưu > chọn file Excel này']];
   X.utils.book_append_sheet(wb,X.utils.aoa_to_sheet(a0),'Tổng quan');
-  const a1=[['TỒN KHO'],['Ngày sao lưu: '+when],[],['STT','Mã hàng','Danh mục','Tên hàng','Hãng','Tồn kho (cái)','Giá nhập (¥)','Giá bán (VND)','Ghi chú']].concat(P.sort((x,y)=>x[1].code.localeCompare(y[1].code)).map(([k,p],i)=>[i+1,p.code,catName(catOf(k)),p.name||'',p.brand||'',p.qty||0,p.price||0,p.sell||0,p.note||'']));
+  const a1=[['TỒN KHO'],['Ngày sao lưu: '+when],[],['STT','Mã hàng','Danh mục','Tên hàng','Hãng','Tồn kho (cái)','Giá nhập (¥)','Giá bán (VND)','Ghi chú']].concat(P.sort((x,y)=>x[1].code.localeCompare(y[1].code)).map(([k,p],i)=>[i+1,p.code,catName(catOf(k)),p.name||'',p.brand||'',p.qty||0,p.price||0,p.sell||0,pn(p)]));
   X.utils.book_append_sheet(wb,X.utils.aoa_to_sheet(a1),'Tồn kho');
   const a2=[['LỊCH SỬ NHẬP / XUẤT'],['Ngày sao lưu: '+when],[],['Ngày','Loại','Mã hàng','Danh mục','Khách hàng','Số lượng','Giá nhập (¥)','Tỷ giá','Giá bán (VND)','Thành tiền (VND)','Đã trả (VND)','Còn nợ (VND)','Ngày trả tiền','Ghi chú']]
     .concat(S.moves.slice().sort((x,y)=>y.ts-x.ts).map(m=>[dmy(m.ts),m.type==='in'?'Nhập':'Xuất',m.code,catName(catOf(m.key)),m.cust||'',m.qty,m.type==='in'?(m.price||0):'',m.type==='in'?(m.rate||''):'',m.type==='out'?(m.sell||0):'',m.type==='out'?totOf(m):'',m.type==='out'?paidOf(m):'',m.type==='out'?debtOf(m):'',m.type==='out'?plOf(m).map(x=>dmy(x.t)+': '+fmt(x.a)).join('\n'):'',m.note||'']));
@@ -1615,7 +1615,7 @@ $('#xlsB').onclick=async()=>{
     const PK=new Map(Object.entries(S.prods).map(([k,p])=>[p,k])),cn=p=>catName(catOf(PK.get(p)));
     const ps=Object.values(S.prods).sort((a,b)=>a.code.localeCompare(b.code));
     const inv=[['Mã hàng','Danh mục','Tên hàng','Hãng','Tồn kho (cái)','Giá nhập 1 cái (¥)','Giá bán 1 cái (VND)','Giá trị tồn (¥)','Cập nhật','Ghi chú']]
-      .concat(ps.map(p=>[p.code,cn(p),p.name||'',p.brand||'',p.qty||0,p.price||0,p.sell||0,Math.round((p.qty||0)*(p.price||0)*100)/100,p.updated?tm(p.updated):'',p.note||'']));
+      .concat(ps.map(p=>[p.code,cn(p),p.name||'',p.brand||'',p.qty||0,p.price||0,p.sell||0,Math.round((p.qty||0)*(p.price||0)*100)/100,p.updated?tm(p.updated):'',pn(p)]));
     inv.push([],['Tổng','',ps.length+' mã',ps.reduce((s,p)=>s+(p.qty||0),0),'','',Math.round(ps.reduce((s,p)=>s+(p.qty||0)*(p.price||0),0)*100)/100,'']);
     const w1=X.utils.aoa_to_sheet(inv);w1['!cols']=[{wch:20},{wch:26},{wch:12},{wch:12},{wch:16},{wch:16},{wch:16},{wch:18}];
     X.utils.book_append_sheet(wb,w1,'Tồn kho');
@@ -1852,7 +1852,7 @@ function thDlg(){const M=$('#menu'),t=thGet();
       M.querySelectorAll('[data-pal]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.pal===t2.pal));M.querySelectorAll('[data-mode]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.mode===t2.mode))}};
   try{M.showModal()}catch(e){}}
 document.getElementById('thB').onclick=thDlg;
-const APPV='9.3';/* số phiên bản phần mềm */
+const APPV='9.4';/* số phiên bản phần mềm */
 {let v=APPV;try{if(window.NativeApp&&window.NativeApp.version)v=window.NativeApp.version()||APPV}catch(e){}const el=document.getElementById('ver');if(el)el.textContent='v'+v}
 const NN={ready:false,seen:new Set(),debt:{},n:0};
 function notify(title,text){try{if(window.NativeNotify)window.NativeNotify.show(100+(NN.n++%400),title,text)}catch(e){}}
@@ -1873,6 +1873,7 @@ function monthDebtNotify(){if(!window.NativeNotify)return;const t=debtSummary();
   const pm=prevYM();if(t&&!LS.get('kho.mnote.'+pm)&&S.moves.length){LS.set('kho.mnote.'+pm,1);if(LS.get('kho.mnote.init'))notify('Hết tháng '+pm.split('-')[1]+'/'+pm.split('-')[0]+': khách cần thanh toán',t)}
   LS.set('kho.mnote.init',1)}
 setTimeout(()=>{try{window.NativeNotify&&window.NativeNotify.ask()}catch(e){}},2500);
+function syncNotes(){if(!syncOk())return;fillNotes();const ops=[];for(const [k,p] of Object.entries(S.prods))if(!p.note&&p._fn)ops.push(['prods/'+k,stripP(Object.assign({},p,{note:p._fn}))]);if(ops.length){putMany(ops);toast('Đã đồng bộ ghi chú cho '+ops.length+' mã hàng')}}
 function pn(p){return p&&(p.note||p._fn)||''}
 function fillNotes(){const seen={};for(const m of S.moves){if(m.type==='in'&&m.note&&!seen[m.key]){seen[m.key]=1;const p=S.prods[m.key];if(p&&!p.note)p._fn=m.note}}}
 function render(){try{fillNotes()}catch(e){}try{drawRecent()}catch(e){}try{drawCatNums()}catch(e){}try{monthDebtNotify()}catch(e){}try{drawHist()}catch(e){}{const a=$('#allcodes');if(a){const h=codeOpts();if(a.dataset.h!==String(h.length)+Object.keys(S.prods).length){a.innerHTML=h;a.dataset.h=String(h.length)+Object.keys(S.prods).length}}}try{monthNudge()}catch(e){}stats();drawStock();drawLog();drawCust();if(S.tab==='in'||S.tab==='out'){const dl=$('#codes');if(dl)dl.innerHTML=codeOpts();live()}}
