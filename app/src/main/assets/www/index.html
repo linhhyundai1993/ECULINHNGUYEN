@@ -593,7 +593,7 @@ async function makeBackup(){const d=new Date(),tag=pad2(d.getDate())+'-'+pad2(d.
     ['Số khách hàng',CV.length,''],['Tiền bán tất cả khách (VND)',tt,''],['Khách đã thanh toán (VND)',tp,''],['Khách còn nợ (VND)',td,CV.filter(c=>c.debt>0).length+' khách'],['Thay đổi chưa gửi lên máy chủ',CL.out.length,CL.out.length?'sẽ gửi khi có kết nối':''],
     ['Khôi phục vào app','','Tồn kho > Sao lưu / Khôi phục > Chọn file sao lưu > chọn file Excel này']];
   X.utils.book_append_sheet(wb,X.utils.aoa_to_sheet(a0),'Tổng quan');
-  const a1=[['TỒN KHO'],['Ngày sao lưu: '+when],[],['STT','Mã hàng','Danh mục','Tên hàng','Hãng','Tồn kho (cái)','Giá nhập (¥)','Giá bán (VND)','Ghi chú']].concat(P.sort((x,y)=>x[1].code.localeCompare(y[1].code)).map(([k,p],i)=>[i+1,p.code,catName(catOf(k)),p.name||'',p.brand||'',p.qty||0,p.price||0,p.sell||0,pn(p)]));
+  const a1=[['TỒN KHO'],['Ngày sao lưu: '+when],[],['STT','Mã hàng','Danh mục','Tên hàng','Hãng','Tồn kho (cái)','Giá nhập (¥)','Giá nhập (VND)','Giá bán (VND)','Ghi chú']].concat(P.sort((x,y)=>x[1].code.localeCompare(y[1].code)).map(([k,p],i)=>[i+1,p.code,catName(catOf(k)),p.name||'',p.brand||'',p.qty||0,p.price||0,pvn(p),p.sell||0,pn(p)]));
   X.utils.book_append_sheet(wb,X.utils.aoa_to_sheet(a1),'Tồn kho');
   const a2=[['LỊCH SỬ NHẬP / XUẤT'],['Ngày sao lưu: '+when],[],['Ngày','Loại','Mã hàng','Danh mục','Khách hàng','Số lượng','Giá nhập (¥)','Tỷ giá','Giá bán (VND)','Thành tiền (VND)','Đã trả (VND)','Còn nợ (VND)','Ngày trả tiền','Ghi chú']]
     .concat(S.moves.slice().sort((x,y)=>y.ts-x.ts).map(m=>[dmy(m.ts),m.type==='in'?'Nhập':'Xuất',m.code,catName(catOf(m.key)),m.cust||'',m.qty,m.type==='in'?(m.price||0):'',m.type==='in'?(m.rate||''):'',m.type==='out'?(m.sell||0):'',m.type==='out'?totOf(m):'',m.type==='out'?paidOf(m):'',m.type==='out'?debtOf(m):'',m.type==='out'?plOf(m).map(x=>dmy(x.t)+': '+fmt(x.a)).join('\n'):'',m.note||'']));
@@ -774,7 +774,7 @@ function drawForm(){S.catNeed=false;S.pay='ok';
     <div><label for="fq">Số lượng ${out?'xuất':'nhập'} <span id="fqHave" class="fqh"></span></label><input id="fq" type="number" inputmode="numeric" min="0" step="1" value="0" required><div id="fqAfter" class="sub" style="font-weight:700"></div></div>
     <div><label for="fdt">Ngày ${out?'xuất':'nhập'} hàng</label><input id="fdt" type="date" value="${ymd(new Date())}" max="${ymd(new Date())}" required></div>
     ${out?`<div class="full"><label for="fk">Tên khách hàng</label><input id="fk" placeholder="vd: Anh Hùng – Garage Đức Phát" autocomplete="off"><datalist id="custs">${[...new Set(S.moves.filter(m=>m.cust).map(m=>m.cust))].slice(0,200).map(c=>`<option value="${esc(c)}">`).join('')}</datalist></div>`:''}
-    ${out?'':'<div><label for="fp">Giá nhập 1 cái (RMB ¥)</label><input id="fp" inputmode="decimal" placeholder="0"></div><div><label for="frt">Tỷ giá ngày nhập: 1 ¥ = ? VND</label><input id="frt" class="vnd" inputmode="numeric" placeholder="vd: 3.969" value="'+(lastRate()?fmt(lastRate()):'')+'" data-auto="1"><div id="brt" class="sub"></div></div>'}
+    ${out?'':'<div><label for="fp">Giá nhập 1 cái (RMB ¥)</label><input id="fp" inputmode="decimal" placeholder="0"><div id="fpv" class="sub" style="font-weight:700"></div></div><div><label for="frt">Tỷ giá ngày nhập: 1 ¥ = ? VND</label><input id="frt" class="vnd" inputmode="numeric" placeholder="vd: 3.969" value="'+(lastRate()?fmt(lastRate()):'')+'" data-auto="1"><div id="brt" class="sub"></div></div>'}
     <div${out?'':' class="full"'}><label for="fs">Giá bán cho khách 1 cái (VND)</label><input id="fs" class="vnd" inputmode="numeric" placeholder="${out?'0':'Không bắt buộc'}"></div>
     ${out?`<div><label>Thanh toán</label><div class="seg" id="fpay" style="margin:0"><button type="button" data-pay="ok" aria-selected="true">Đã thanh toán</button><button type="button" data-pay="no" aria-selected="false">Nợ</button></div></div>
     <div class="full" id="fdebt" hidden><label for="fpre">Khách trả trước (VND) – để 0 nếu nợ toàn bộ</label><input id="fpre" class="vnd" inputmode="numeric" placeholder="0"></div>`:''}
@@ -1268,7 +1268,7 @@ function openDetail(k){
       <input id="dimg" type="file" accept="image/*" hidden>${(S.imgs||{})[k]?'<button class="ghost del" data-a="noimg">Xoá ảnh</button>':''}</div></div>
     <div><label for="dn">Tên hàng</label><input id="dn" value="${esc(p.name)}"></div>
     <div><label for="dbr">Hãng</label><input id="dbr" value="${esc(p.brand)}"></div>
-    <div><label for="dp">Giá nhập 1 cái (RMB ¥)</label><input id="dp" inputmode="decimal" value="${p.price?esc(fmtY(p.price)):''}"></div>
+    <div><label for="dp">Giá nhập 1 cái (RMB ¥)</label><input id="dp" inputmode="decimal" value="${p.price?esc(fmtY(p.price)):''}"><div class="sub">${pvn(p)?'≈ '+fmt(pvn(p))+' VND / cái':''}</div></div>
     <div><label for="dsl">Giá bán cho khách 1 cái (VND)</label><input id="dsl" class="vnd" inputmode="numeric" value="${p.sell?esc(fmt(p.sell)):''}"></div>
     <div class="acts"><button class="go" data-a="save" style="background:var(--ink);color:var(--bg)">Lưu thông tin</button></div>
     <div class="acts"><button class="ghost" data-a="in">Nhập thêm</button><button class="ghost" data-a="out">Xuất hàng</button><button class="ghost del" data-a="del">Xoá mã</button></div>
@@ -1298,7 +1298,7 @@ function stockRow(k,p,L,sr,q){return `<li data-k="${esc(k)}" class="sr${p.qty<=0
     <div class="sr-tags">${catTag(k)}${p.qty<LOW?'<span class="low">Sắp hết</span>':''}${p.brand?'<span class="sbrand">'+esc(p.brand)+'</span>':''}</div>
     <div class="n sr-name">${p.name?hl(p.name,q):'Chưa có tên'}</div></div>
     <div class="sr-q"><b class="${p.qty<LOW?'lowq':''}">${fmt(p.qty)}</b><small>cái</small></div></div>
-  ${pn(p)?'<div class="srnote" style="margin-top:8px" data-qnote="'+esc(k)+'">📝 '+hl(pn(p),q)+'</div>':'<div class="srnote empty" style="margin-top:6px" data-qnote="'+esc(k)+'">📝 Chưa có ghi chú – chạm để thêm</div>'}<div class="sr-bot"><div class="n sr-pr">${p.price?'Nhập <b>'+fmtY(p.price)+' ¥</b>':'Chưa có giá nhập'}<br>${p.sell?'Bán <b>'+fmt(p.sell)+' VND</b>':'Chưa có giá bán'}<br><span style="font-size:12px">${lastInTxt(L,k)}</span></div>
+  ${pn(p)?'<div class="srnote" style="margin-top:8px" data-qnote="'+esc(k)+'">📝 '+hl(pn(p),q)+'</div>':'<div class="srnote empty" style="margin-top:6px" data-qnote="'+esc(k)+'">📝 Chưa có ghi chú – chạm để thêm</div>'}<div class="sr-bot"><div class="n sr-pr">${p.price?'Nhập <b>'+fmtY(p.price)+' ¥</b>'+(pvn(p)?'<br><span style="color:var(--mut)">≈ <b>'+fmt(pvn(p))+' VND</b></span>':''):'Chưa có giá nhập'}<br>${p.sell?'Bán <b>'+fmt(p.sell)+' VND</b>':'Chưa có giá bán'}<br><span style="font-size:12px">${lastInTxt(L,k)}</span></div>
     <span class="qbtn"><button type="button" class="qin qnote" data-qnote="${esc(k)}" title="Ghi chú">📝</button><button type="button" class="qin" data-qin="${esc(k)}">+ Nhập</button><button type="button" class="qin qout" data-qout="${esc(k)}"${p.qty>0?'':' disabled'}>− Xuất</button></span></div></li>`}
 function listDlg(title,ps,sub,reopen){const D=$('#dlg'),L=lastInMap();
   D.innerHTML=`<div class="dh"><div><h2>${esc(title)}</h2><div style="color:var(--mut);font-size:14px">${sub}</div></div><button class="x" data-a="close" aria-label="Đóng">×</button></div>
@@ -1614,10 +1614,10 @@ $('#xlsB').onclick=async()=>{
   try{const X=await loadXlsx();const wb=X.utils.book_new();
     const PK=new Map(Object.entries(S.prods).map(([k,p])=>[p,k])),cn=p=>catName(catOf(PK.get(p)));
     const ps=Object.values(S.prods).sort((a,b)=>a.code.localeCompare(b.code));
-    const inv=[['Mã hàng','Danh mục','Tên hàng','Hãng','Tồn kho (cái)','Giá nhập 1 cái (¥)','Giá bán 1 cái (VND)','Giá trị tồn (¥)','Cập nhật','Ghi chú']]
-      .concat(ps.map(p=>[p.code,cn(p),p.name||'',p.brand||'',p.qty||0,p.price||0,p.sell||0,Math.round((p.qty||0)*(p.price||0)*100)/100,p.updated?tm(p.updated):'',pn(p)]));
-    inv.push([],['Tổng','',ps.length+' mã',ps.reduce((s,p)=>s+(p.qty||0),0),'','',Math.round(ps.reduce((s,p)=>s+(p.qty||0)*(p.price||0),0)*100)/100,'']);
-    const w1=X.utils.aoa_to_sheet(inv);w1['!cols']=[{wch:20},{wch:26},{wch:12},{wch:12},{wch:16},{wch:16},{wch:16},{wch:18}];
+    const inv=[['Mã hàng','Danh mục','Tên hàng','Hãng','Tồn kho (cái)','Giá nhập 1 cái (¥)','Giá nhập 1 cái (VND)','Giá bán 1 cái (VND)','Giá trị tồn (¥)','Cập nhật','Ghi chú']]
+      .concat(ps.map(p=>[p.code,cn(p),p.name||'',p.brand||'',p.qty||0,p.price||0,pvn(p),p.sell||0,Math.round((p.qty||0)*(p.price||0)*100)/100,p.updated?tm(p.updated):'',pn(p)]));
+    inv.push([],['Tổng','',ps.length+' mã','',ps.reduce((s,p)=>s+(p.qty||0),0),'','','',Math.round(ps.reduce((s,p)=>s+(p.qty||0)*(p.price||0),0)*100)/100,'']);
+    const w1=X.utils.aoa_to_sheet(inv);w1['!cols']=[{wch:20},{wch:26},{wch:12},{wch:12},{wch:16},{wch:16},{wch:18},{wch:16},{wch:18}];
     X.utils.book_append_sheet(wb,w1,'Tồn kho');
     const log=[['Ngày','Giờ','Loại','Mã hàng','Danh mục','Tên hàng','Khách hàng','Số lượng','Giá nhập 1 cái (¥)','Tỷ giá ngày nhập','Giá bán 1 cái (VND)','Thành tiền bán (VND)','Còn lại sau','Ghi chú']]
       .concat(S.moves.map(m=>[dmy(m.ts),new Date(m.ts).toTimeString().slice(0,5),m.type==='in'?'Nhập':'Xuất',m.code,catName(catOf(m.key)),m.name||'',m.cust||'',m.qty,m.type==='in'?(m.price||0):'',m.type==='in'&&m.rate?m.rate:'',m.type==='out'?(m.sell||0):'',m.type==='out'?(m.sell||0)*m.qty:'',m.after,m.note||'']));
@@ -1852,7 +1852,7 @@ function thDlg(){const M=$('#menu'),t=thGet();
       M.querySelectorAll('[data-pal]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.pal===t2.pal));M.querySelectorAll('[data-mode]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.mode===t2.mode))}};
   try{M.showModal()}catch(e){}}
 document.getElementById('thB').onclick=thDlg;
-const APPV='9.5';/* số phiên bản phần mềm */
+const APPV='9.6';/* số phiên bản phần mềm */
 {let v=APPV;try{if(window.NativeApp&&window.NativeApp.version)v=window.NativeApp.version()||APPV}catch(e){}const el=document.getElementById('ver');if(el)el.textContent='v'+v}
 const NN={ready:false,seen:new Set(),debt:{},n:0};
 function notify(title,text){try{if(window.NativeNotify)window.NativeNotify.show(100+(NN.n++%400),title,text)}catch(e){}}
@@ -1874,8 +1874,10 @@ function monthDebtNotify(){if(!window.NativeNotify)return;const t=debtSummary();
   LS.set('kho.mnote.init',1)}
 setTimeout(()=>{try{window.NativeNotify&&window.NativeNotify.ask()}catch(e){}},2500);
 function syncNotes(){if(!syncOk())return;fillNotes();const ops=[];for(const [k,p] of Object.entries(S.prods))if(!p.note&&p._fn)ops.push(['prods/'+k,stripP(Object.assign({},p,{note:p._fn}))]);if(ops.length){putMany(ops);toast('Đã đồng bộ ghi chú cho '+ops.length+' mã hàng')}}
+document.addEventListener('input',e=>{const t=e.target;if(!t||(t.id!=='fp'&&t.id!=='frt'))return;const f=$('#fpv');if(!f)return;const y=numY($('#fp').value),r=num($('#frt').value);f.textContent=y&&r?'≈ '+fmt(Math.round(y*r))+' VND / cái':''},true);
+function pvn(p){if(!p||!p.price)return 0;if(p._pv)return p._pv;const r=lastRate();return r?Math.round(p.price*r):0}
 function pn(p){return p&&(p.note||p._fn)||''}
-function fillNotes(){const seen={};for(const m of S.moves){if(m.type==='in'&&m.note&&!seen[m.key]){seen[m.key]=1;const p=S.prods[m.key];if(p&&!p.note)p._fn=m.note}}}
+function fillNotes(){const seen={},sr={};for(const p of Object.values(S.prods))p._pv=0;for(const m of S.moves){if(m.type==='in'&&m.rate&&!sr[m.key]){sr[m.key]=1;const p=S.prods[m.key];if(p&&p.price)p._pv=Math.round(p.price*m.rate)}if(m.type==='in'&&m.note&&!seen[m.key]){seen[m.key]=1;const p=S.prods[m.key];if(p&&!p.note)p._fn=m.note}}}
 function render(){try{fillNotes()}catch(e){}try{drawRecent()}catch(e){}try{drawCatNums()}catch(e){}try{monthDebtNotify()}catch(e){}try{drawHist()}catch(e){}{const a=$('#allcodes');if(a){const h=codeOpts();if(a.dataset.h!==String(h.length)+Object.keys(S.prods).length){a.innerHTML=h;a.dataset.h=String(h.length)+Object.keys(S.prods).length}}}try{monthNudge()}catch(e){}stats();drawStock();drawLog();drawCust();if(S.tab==='in'||S.tab==='out'){const dl=$('#codes');if(dl)dl.innerHTML=codeOpts();live()}}
 async function copyText(t){try{await navigator.clipboard.writeText(t);return true}catch(e){}
   const a=document.createElement('textarea');a.value=t;a.style.position='fixed';a.style.opacity='0';document.body.appendChild(a);a.select();
