@@ -89,6 +89,7 @@ h1{font-size:clamp(28px,6vw,40px);line-height:1.05;margin:0;font-weight:800}
 .sug{display:grid;gap:0;margin-top:4px;border:1.5px solid var(--ink);border-radius:10px;overflow:hidden;background:var(--card);width:100%}.sug[hidden]{display:none}
 .sug button{display:block;text-align:left;border:0;border-bottom:1px solid var(--rule);background:var(--card);padding:8px 12px;min-height:44px;font:inherit;color:inherit}.sug button:last-child{border-bottom:0}.sug button:active{background:var(--inbg)}.sug b{font-family:"Roboto Mono",ui-monospace,monospace;font-size:15px}.sug small{display:block;color:var(--mut);font-size:12px}
 .rows li.dhead{display:block;cursor:default;border:0;padding:14px 4px 2px;font-size:13px;font-weight:800;color:var(--in);text-transform:uppercase;letter-spacing:.04em}.seg button[data-ss][aria-selected=true]{background:var(--brand);border-color:var(--brand);color:#fff}
+[hidden]{display:none!important}
 .rows li.sr{display:block;padding:12px 10px;margin:8px 0;background:var(--card);border:1px solid var(--rule);border-radius:14px;box-shadow:0 1px 4px #0f3d6e10}
 .sr-top{display:flex;gap:10px;align-items:flex-start}.sr-top .thumb{width:58px;height:58px;flex:none}
 .sr-main{flex:1;min-width:0}.sr-code{white-space:normal;overflow-wrap:anywhere;font-size:18px;font-weight:800;letter-spacing:-.02em;word-spacing:-.18em;line-height:1.2;font-family:system-ui,'Roboto',sans-serif!important;font-variant-numeric:tabular-nums}
@@ -1736,7 +1737,7 @@ function attachSug(inp,src){if(!inp||inp.dataset.sug)return;inp.dataset.sug=1;in
     inp.dispatchEvent(new Event('input',{bubbles:true}));box.hidden=true;inp.dispatchEvent(new Event('change',{bubbles:true}));inp.blur()})}
 attachSug($('#q'),sugCodes);attachSug($('#q2'),sugCodes);
 /* ---------- thông báo ra điện thoại ---------- */
-const APPV='7.9';/* số phiên bản phần mềm */
+const APPV='8.0';/* số phiên bản phần mềm */
 {let v=APPV;try{if(window.NativeApp&&window.NativeApp.version)v=window.NativeApp.version()||APPV}catch(e){}const el=document.getElementById('ver');if(el)el.textContent='v'+v}
 const NN={ready:false,seen:new Set(),debt:{},n:0};
 function notify(title,text){try{if(window.NativeNotify)window.NativeNotify.show(100+(NN.n++%400),title,text)}catch(e){}}
