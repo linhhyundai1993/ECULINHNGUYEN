@@ -92,7 +92,7 @@ h1{font-size:clamp(28px,6vw,40px);line-height:1.05;margin:0;font-weight:800}
 [hidden]{display:none!important}
 #pStock.searching #sf,#pStock.searching #ssort,#pStock.searching #scat,#pStock.searching #sbr,#pStock.searching #sacts,#pStock.searching #sh1{display:none}
 mark{background:#ffe066;color:#111;border-radius:3px;padding:0 1px}.rows li.sr.hit{border-color:#f2a900;box-shadow:0 0 0 2px #f2a90066}
-.srnote{font-size:13px;margin-top:3px;padding:4px 8px;background:#fff8e1;color:#5d4037;border-radius:8px;white-space:pre-wrap;overflow-wrap:anywhere}:root[data-theme=dark] .srnote{background:#3a2f12;color:#ffe9a8}.qnote{min-width:44px;padding:0 8px!important}
+.srnote.empty{background:none!important;color:var(--mut)!important;padding:2px 0;font-style:italic}.srnote{cursor:pointer;font-size:13px;margin-top:3px;padding:4px 8px;background:#fff8e1;color:#5d4037;border-radius:8px;white-space:pre-wrap;overflow-wrap:anywhere}:root[data-theme=dark] .srnote{background:#3a2f12;color:#ffe9a8}.qnote{min-width:44px;padding:0 8px!important}
 .rows li.sr{display:block;padding:12px 10px;margin:8px 0;background:var(--card);border:1px solid var(--rule);border-radius:14px;box-shadow:0 1px 4px #0f3d6e10}
 .sr-top{display:flex;gap:10px;align-items:flex-start}.sr-top .thumb{width:58px;height:58px;flex:none}
 .sr-main{flex:1;min-width:0}.sr-code{white-space:normal;overflow-wrap:anywhere;font-size:18px;font-weight:800;letter-spacing:-.02em;word-spacing:-.18em;line-height:1.2;font-family:system-ui,'Roboto',sans-serif!important;font-variant-numeric:tabular-nums}
@@ -593,7 +593,7 @@ async function makeBackup(){const d=new Date(),tag=pad2(d.getDate())+'-'+pad2(d.
     ['Số khách hàng',CV.length,''],['Tiền bán tất cả khách (VND)',tt,''],['Khách đã thanh toán (VND)',tp,''],['Khách còn nợ (VND)',td,CV.filter(c=>c.debt>0).length+' khách'],['Thay đổi chưa gửi lên máy chủ',CL.out.length,CL.out.length?'sẽ gửi khi có kết nối':''],
     ['Khôi phục vào app','','Tồn kho > Sao lưu / Khôi phục > Chọn file sao lưu > chọn file Excel này']];
   X.utils.book_append_sheet(wb,X.utils.aoa_to_sheet(a0),'Tổng quan');
-  const a1=[['TỒN KHO'],['Ngày sao lưu: '+when],[],['STT','Mã hàng','Danh mục','Tên hàng','Hãng','Tồn kho (cái)','Giá nhập (¥)','Giá bán (VND)']].concat(P.sort((x,y)=>x[1].code.localeCompare(y[1].code)).map(([k,p],i)=>[i+1,p.code,catName(catOf(k)),p.name||'',p.brand||'',p.qty||0,p.price||0,p.sell||0]));
+  const a1=[['TỒN KHO'],['Ngày sao lưu: '+when],[],['STT','Mã hàng','Danh mục','Tên hàng','Hãng','Tồn kho (cái)','Giá nhập (¥)','Giá bán (VND)','Ghi chú']].concat(P.sort((x,y)=>x[1].code.localeCompare(y[1].code)).map(([k,p],i)=>[i+1,p.code,catName(catOf(k)),p.name||'',p.brand||'',p.qty||0,p.price||0,p.sell||0,p.note||'']));
   X.utils.book_append_sheet(wb,X.utils.aoa_to_sheet(a1),'Tồn kho');
   const a2=[['LỊCH SỬ NHẬP / XUẤT'],['Ngày sao lưu: '+when],[],['Ngày','Loại','Mã hàng','Danh mục','Khách hàng','Số lượng','Giá nhập (¥)','Tỷ giá','Giá bán (VND)','Thành tiền (VND)','Đã trả (VND)','Còn nợ (VND)','Ngày trả tiền','Ghi chú']]
     .concat(S.moves.slice().sort((x,y)=>y.ts-x.ts).map(m=>[dmy(m.ts),m.type==='in'?'Nhập':'Xuất',m.code,catName(catOf(m.key)),m.cust||'',m.qty,m.type==='in'?(m.price||0):'',m.type==='in'?(m.rate||''):'',m.type==='out'?(m.sell||0):'',m.type==='out'?totOf(m):'',m.type==='out'?paidOf(m):'',m.type==='out'?debtOf(m):'',m.type==='out'?plOf(m).map(x=>dmy(x.t)+': '+fmt(x.a)).join('\n'):'',m.note||'']));
@@ -874,6 +874,7 @@ function simCodes(code){const k=key(code);if(!k)return [];const dg=k.replace(/[A
 function live(){
   const out=S.tab==='out',k=pkey($('#fc').value,S.cat),p=S.prods[k],have=p?p.qty:0,q=Math.max(0,parseInt($('#fq').value)||0);
   drawPc();drawBrands();const H=$('#have');
+  {let nb=$('#fNote');if(!nb&&H){nb=document.createElement('div');nb.id='fNote';H.insertAdjacentElement('afterend',nb)}if(nb){nb.className='full';nb.innerHTML=p?(p.note?'<div class="srnote" data-qnote="'+esc(k)+'">📝 '+esc(p.note)+' <small style="opacity:.7">(chạm để sửa)</small></div>':'<div class="srnote empty" data-qnote="'+esc(k)+'">📝 Mã này chưa có ghi chú – chạm để thêm</div>'):''}}
   {const fh=$('#fqHave'),fa=$('#fqAfter');if(fh){fh.innerHTML=p?'– đang có <b>'+fmt(have)+'</b> cái':(k&&S.catSet?'– mã mới':'');}
    if(fa){fa.innerHTML=p&&q>0?(out?(have-q<0?'<span style="color:var(--out)">Không đủ: chỉ còn '+fmt(have)+' cái</span>':'Sau khi xuất còn <b>'+fmt(have-q)+'</b> cái'):'Sau khi nhập có <b>'+fmt(have+q)+'</b> cái'):''}}
   if(k&&S.catNeed)H.innerHTML='<span class="warn">Chọn Cũ hoặc Mới ở trên trước khi lưu</span>';
@@ -1209,7 +1210,7 @@ function drawStock(){const L=lastInMap();{const n=Object.values(S.prods).filter(
 }
 function payTag(m){const d=debtOf(m);
   const pt=payTxt(m);return d?`<br><span class="paytag no">NỢ ${fmt(d)} VND</span> từ ngày ${esc(dmy(m.ts))}${pt?'<br><span style="color:#0b7a3e;font-weight:700">Đã '+esc(pt)+'</span>':''}`:`<span class="paytag ok">Đã thanh toán</span>${pt?'<br><span style="color:#0b7a3e;font-weight:700">'+esc(pt.charAt(0).toUpperCase()+pt.slice(1))+'</span>':''}`}
-function moveRow(m){return `<li data-k="${esc(m.key)}" data-mv="1" data-id="${esc(m.id||'')}"><div><div class="c code"><span class="tag ${m.type}">${m.type==='in'?'NHẬP':'XUẤT'}</span>${esc(m.code)}</div>${catTag(m.key)}<div class="n">${esc(tm(m.ts))}${m.cust?' · Khách: <b>'+esc(m.cust)+'</b>':''}${S.prods[m.key]&&S.prods[m.key].brand?' · '+esc(S.prods[m.key].brand):''}${m.note?' · '+esc(m.note):''}</div></div>
+function moveRow(m){return `<li data-k="${esc(m.key)}" data-mv="1" data-id="${esc(m.id||'')}"><div><div class="c code"><span class="tag ${m.type}">${m.type==='in'?'NHẬP':'XUẤT'}</span>${esc(m.code)}</div>${catTag(m.key)}<div class="n">${esc(tm(m.ts))}${m.cust?' · Khách: <b>'+esc(m.cust)+'</b>':''}${S.prods[m.key]&&S.prods[m.key].brand?' · '+esc(S.prods[m.key].brand):''}${m.note?' · '+esc(m.note):''}</div>${S.prods[m.key]&&S.prods[m.key].note?'<div class="srnote" style="margin-top:4px">📝 '+esc(S.prods[m.key].note)+'</div>':''}</div>
   <div class="q">${m.type==='in'?'+':'−'}${fmt(m.qty)}<small>còn ${fmt(m.after)}</small></div>
   ${m.type==='out'&&m.sell?`<div class="money">Bán ${fmt(m.sell)} × ${fmt(m.qty)} = <b>${fmt(m.sell*m.qty)} VND</b>${payTag(m)}</div>`:''}${m.type==='in'&&m.price?`<div class="money">Nhập ${fmtY(m.price)} ¥ × ${fmt(m.qty)} = <b>${fmtY(m.price*m.qty)} ¥</b>${m.rate?` · tỷ giá ${fmt(m.rate)} ≈ <b>${fmt(m.price*m.qty*m.rate)} VND</b>`:''}</div>`:''}</li>`}
 /* lịch sử: chia Nhập / Xuất, tìm theo mã-tên-khách, lọc theo tháng hoặc ngày, tổng tiền */
@@ -1295,9 +1296,9 @@ function hl(t,q){t=String(t||'');q=String(q||'').trim();if(!q)return esc(t);cons
 function stockRow(k,p,L,sr,q){return `<li data-k="${esc(k)}" class="sr${p.qty<=0?' zero':''}"${sr?` data-s="${esc((p.code+' '+k+' '+(p.name||'')+' '+(p.brand||'')+' '+(p.note||'')).toLowerCase())}"`:''}>
   <div class="sr-top">${imgTag(k)}<div class="sr-main"><div class="sr-code code">${hl(p.code,q).replace(/ (?![^<]*>)/g,"\u2009")}</div>
     <div class="sr-tags">${catTag(k)}${p.qty<LOW?'<span class="low">Sắp hết</span>':''}${p.brand?'<span class="sbrand">'+esc(p.brand)+'</span>':''}</div>
-    <div class="n sr-name">${p.name?hl(p.name,q):'Chưa có tên'}</div>${p.note?'<div class="srnote">📝 '+hl(p.note,q)+'</div>':''}</div>
+    <div class="n sr-name">${p.name?hl(p.name,q):'Chưa có tên'}</div></div>
     <div class="sr-q"><b class="${p.qty<LOW?'lowq':''}">${fmt(p.qty)}</b><small>cái</small></div></div>
-  <div class="sr-bot"><div class="n sr-pr">${p.price?'Nhập <b>'+fmtY(p.price)+' ¥</b>':'Chưa có giá nhập'}<br>${p.sell?'Bán <b>'+fmt(p.sell)+' VND</b>':'Chưa có giá bán'}<br><span style="font-size:12px">${lastInTxt(L,k)}</span></div>
+  ${p.note?'<div class="srnote" style="margin-top:8px" data-qnote="'+esc(k)+'">📝 '+hl(p.note,q)+'</div>':'<div class="srnote empty" style="margin-top:6px" data-qnote="'+esc(k)+'">📝 Chưa có ghi chú – chạm để thêm</div>'}<div class="sr-bot"><div class="n sr-pr">${p.price?'Nhập <b>'+fmtY(p.price)+' ¥</b>':'Chưa có giá nhập'}<br>${p.sell?'Bán <b>'+fmt(p.sell)+' VND</b>':'Chưa có giá bán'}<br><span style="font-size:12px">${lastInTxt(L,k)}</span></div>
     <span class="qbtn"><button type="button" class="qin qnote" data-qnote="${esc(k)}" title="Ghi chú">📝</button><button type="button" class="qin" data-qin="${esc(k)}">+ Nhập</button><button type="button" class="qin qout" data-qout="${esc(k)}"${p.qty>0?'':' disabled'}>− Xuất</button></span></div></li>`}
 function listDlg(title,ps,sub,reopen){const D=$('#dlg'),L=lastInMap();
   D.innerHTML=`<div class="dh"><div><h2>${esc(title)}</h2><div style="color:var(--mut);font-size:14px">${sub}</div></div><button class="x" data-a="close" aria-label="Đóng">×</button></div>
@@ -1613,8 +1614,8 @@ $('#xlsB').onclick=async()=>{
   try{const X=await loadXlsx();const wb=X.utils.book_new();
     const PK=new Map(Object.entries(S.prods).map(([k,p])=>[p,k])),cn=p=>catName(catOf(PK.get(p)));
     const ps=Object.values(S.prods).sort((a,b)=>a.code.localeCompare(b.code));
-    const inv=[['Mã hàng','Danh mục','Tên hàng','Hãng','Tồn kho (cái)','Giá nhập 1 cái (¥)','Giá bán 1 cái (VND)','Giá trị tồn (¥)','Cập nhật']]
-      .concat(ps.map(p=>[p.code,cn(p),p.name||'',p.brand||'',p.qty||0,p.price||0,p.sell||0,Math.round((p.qty||0)*(p.price||0)*100)/100,p.updated?tm(p.updated):'']));
+    const inv=[['Mã hàng','Danh mục','Tên hàng','Hãng','Tồn kho (cái)','Giá nhập 1 cái (¥)','Giá bán 1 cái (VND)','Giá trị tồn (¥)','Cập nhật','Ghi chú']]
+      .concat(ps.map(p=>[p.code,cn(p),p.name||'',p.brand||'',p.qty||0,p.price||0,p.sell||0,Math.round((p.qty||0)*(p.price||0)*100)/100,p.updated?tm(p.updated):'',p.note||'']));
     inv.push([],['Tổng','',ps.length+' mã',ps.reduce((s,p)=>s+(p.qty||0),0),'','',Math.round(ps.reduce((s,p)=>s+(p.qty||0)*(p.price||0),0)*100)/100,'']);
     const w1=X.utils.aoa_to_sheet(inv);w1['!cols']=[{wch:20},{wch:26},{wch:12},{wch:12},{wch:16},{wch:16},{wch:16},{wch:18}];
     X.utils.book_append_sheet(wb,w1,'Tồn kho');
@@ -1851,7 +1852,7 @@ function thDlg(){const M=$('#menu'),t=thGet();
       M.querySelectorAll('[data-pal]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.pal===t2.pal));M.querySelectorAll('[data-mode]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.mode===t2.mode))}};
   try{M.showModal()}catch(e){}}
 document.getElementById('thB').onclick=thDlg;
-const APPV='9.1';/* số phiên bản phần mềm */
+const APPV='9.2';/* số phiên bản phần mềm */
 {let v=APPV;try{if(window.NativeApp&&window.NativeApp.version)v=window.NativeApp.version()||APPV}catch(e){}const el=document.getElementById('ver');if(el)el.textContent='v'+v}
 const NN={ready:false,seen:new Set(),debt:{},n:0};
 function notify(title,text){try{if(window.NativeNotify)window.NativeNotify.show(100+(NN.n++%400),title,text)}catch(e){}}
