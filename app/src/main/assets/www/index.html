@@ -419,8 +419,8 @@ async function refreshRate(){const box=$('#brt'),inp=$('#frt');if(!box||!inp)ret
   if(!r){box.innerHTML='Không lấy được tỷ giá ngân hàng (không có mạng). Có thể tự gõ tỷ giá.';return}
   const kind=LS_get('kho.rateKind')||'sell',btn=(v,t,kd)=>v?`<button type="button" class="chip${kd===kind?' on':''}" data-kind="${kd}" data-rate="${v}" style="min-height:40px;padding:4px 10px">${fmt(v)}<small>${t}</small></button>`:'';
   box.innerHTML=`<div>${esc(r.src)} · ${esc(dmy(new Date(day+'T12:00')))}${r.src==='Vietcombank'?'':' (không có số liệu ngân hàng)'} — chạm để dùng:</div><div class="chips" style="margin-top:6px">${btn(r.sell,'bán ra','sell')}${btn(r.transfer,'chuyển khoản','transfer')}${btn(r.buy,'mua tiền mặt','buy')}</div>`;
-  box.querySelectorAll('[data-rate]').forEach(b=>b.onclick=()=>{inp.value=fmt(+b.dataset.rate);inp.dataset.auto='1';try{localStorage.setItem('kho.rateKind',JSON.stringify(b.dataset.kind))}catch(e){}box.querySelectorAll('.chip').forEach(x=>x.classList.toggle('on',x===b));live()});
-  if(inp.dataset.auto!=='0'||!inp.value){inp.value=fmt(r[kind]||r.sell);inp.dataset.auto='1'}}
+  box.querySelectorAll('[data-rate]').forEach(b=>b.onclick=()=>{inp.value=fmt(+b.dataset.rate);inp.dataset.auto='1';try{fpSync()}catch(e){}try{localStorage.setItem('kho.rateKind',JSON.stringify(b.dataset.kind))}catch(e){}box.querySelectorAll('.chip').forEach(x=>x.classList.toggle('on',x===b));live()});
+  if(inp.dataset.auto!=='0'||!inp.value){inp.value=fmt(r[kind]||r.sell);inp.dataset.auto='1';try{fpSync()}catch(e){}}}
 function LS_get(k){try{return JSON.parse(localStorage.getItem(k)||'null')}catch(e){return null}}
 function tsFor(v){const now=new Date();if(!v||v===ymd(now))return now.getTime();const [y,m,d]=v.split('-').map(Number);
   return new Date(y,m-1,d,now.getHours(),now.getMinutes(),now.getSeconds()).getTime()}
@@ -774,7 +774,7 @@ function drawForm(){S.catNeed=false;S.pay='ok';
     <div><label for="fq">Số lượng ${out?'xuất':'nhập'} <span id="fqHave" class="fqh"></span></label><input id="fq" type="number" inputmode="numeric" min="0" step="1" value="0" required><div id="fqAfter" class="sub" style="font-weight:700"></div></div>
     <div><label for="fdt">Ngày ${out?'xuất':'nhập'} hàng</label><input id="fdt" type="date" value="${ymd(new Date())}" max="${ymd(new Date())}" required></div>
     ${out?`<div class="full"><label for="fk">Tên khách hàng</label><input id="fk" placeholder="vd: Anh Hùng – Garage Đức Phát" autocomplete="off"><datalist id="custs">${[...new Set(S.moves.filter(m=>m.cust).map(m=>m.cust))].slice(0,200).map(c=>`<option value="${esc(c)}">`).join('')}</datalist></div>`:''}
-    ${out?'':'<div><label for="fp">Giá nhập 1 cái (RMB ¥)</label><input id="fp" inputmode="decimal" placeholder="0"><div id="fpv" class="sub" style="font-weight:700"></div></div><div><label for="frt">Tỷ giá ngày nhập: 1 ¥ = ? VND</label><input id="frt" class="vnd" inputmode="numeric" placeholder="vd: 3.969" value="'+(lastRate()?fmt(lastRate()):'')+'" data-auto="1"><div id="brt" class="sub"></div></div>'}
+    ${out?'':'<div><label for="fp">Giá nhập 1 cái (RMB ¥)</label><input id="fp" inputmode="decimal" placeholder="0"></div><div><label for="fpv">Giá nhập 1 cái (VND)</label><input id="fpv" class="vnd" inputmode="numeric" placeholder="0"><div id="fpvh" class="sub">Tự quy đổi theo tỷ giá</div></div><div><label for="frt">Tỷ giá ngày nhập: 1 ¥ = ? VND</label><input id="frt" class="vnd" inputmode="numeric" placeholder="vd: 3.969" value="'+(lastRate()?fmt(lastRate()):'')+'" data-auto="1"><div id="brt" class="sub"></div></div>'}
     <div${out?'':' class="full"'}><label for="fs">Giá bán cho khách 1 cái (VND)</label><input id="fs" class="vnd" inputmode="numeric" placeholder="${out?'0':'Không bắt buộc'}"></div>
     ${out?`<div><label>Thanh toán</label><div class="seg" id="fpay" style="margin:0"><button type="button" data-pay="ok" aria-selected="true">Đã thanh toán</button><button type="button" data-pay="no" aria-selected="false">Nợ</button></div></div>
     <div class="full" id="fdebt" hidden><label for="fpre">Khách trả trước (VND) – để 0 nếu nợ toàn bộ</label><input id="fpre" class="vnd" inputmode="numeric" placeholder="0"></div>`:''}
@@ -862,7 +862,7 @@ function fillKnown(keep){
   if(keep!==true)autoCat($('#fc').value);
   const p=S.prods[pkey($('#fc').value,S.cat)];if(!p){live();return}
   $('#fc').value=p.code;if(!$('#fn').value)$('#fn').value=p.name||'';if(!$('#fb').value)$('#fb').value=p.brand||'';
-  const fp=$('#fp');if(fp&&!fp.value&&p.price)fp.value=fmtY(p.price);
+  const fp=$('#fp');if(fp&&!fp.value&&p.price){fp.value=fmtY(p.price);fpSync()}
   const fs=$('#fs');if(fs&&!fs.value&&p.sell)fs.value=fmt(p.sell);live();
 }
 /* mã gần giống trong kho (để xuất đúng mã đã nhập) */
@@ -898,7 +898,7 @@ function pick(c){
   autoCat(c.code);
   const p=S.prods[pkey(c.code,S.cat)];
   $('#fn').value=(p&&p.name)||c.name||'';$('#fb').value=(p&&p.brand)||c.brand||'';
-  const fp=$('#fp');if(fp&&p&&p.price&&!fp.value)fp.value=fmtY(p.price);
+  const fp=$('#fp');if(fp&&p&&p.price&&!fp.value){fp.value=fmtY(p.price);fpSync()}
   const fs=$('#fs');if(fs&&p&&p.sell&&!fs.value)fs.value=fmt(p.sell);
   document.querySelectorAll('.chip').forEach(b=>b.classList.toggle('on',S.cands[+b.dataset.i]===c));
   live();
@@ -1852,7 +1852,7 @@ function thDlg(){const M=$('#menu'),t=thGet();
       M.querySelectorAll('[data-pal]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.pal===t2.pal));M.querySelectorAll('[data-mode]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.mode===t2.mode))}};
   try{M.showModal()}catch(e){}}
 document.getElementById('thB').onclick=thDlg;
-const APPV='9.6';/* số phiên bản phần mềm */
+const APPV='9.7';/* số phiên bản phần mềm */
 {let v=APPV;try{if(window.NativeApp&&window.NativeApp.version)v=window.NativeApp.version()||APPV}catch(e){}const el=document.getElementById('ver');if(el)el.textContent='v'+v}
 const NN={ready:false,seen:new Set(),debt:{},n:0};
 function notify(title,text){try{if(window.NativeNotify)window.NativeNotify.show(100+(NN.n++%400),title,text)}catch(e){}}
@@ -1874,7 +1874,11 @@ function monthDebtNotify(){if(!window.NativeNotify)return;const t=debtSummary();
   LS.set('kho.mnote.init',1)}
 setTimeout(()=>{try{window.NativeNotify&&window.NativeNotify.ask()}catch(e){}},2500);
 function syncNotes(){if(!syncOk())return;fillNotes();const ops=[];for(const [k,p] of Object.entries(S.prods))if(!p.note&&p._fn)ops.push(['prods/'+k,stripP(Object.assign({},p,{note:p._fn}))]);if(ops.length){putMany(ops);toast('Đã đồng bộ ghi chú cho '+ops.length+' mã hàng')}}
-document.addEventListener('input',e=>{const t=e.target;if(!t||(t.id!=='fp'&&t.id!=='frt'))return;const f=$('#fpv');if(!f)return;const y=numY($('#fp').value),r=num($('#frt').value);f.textContent=y&&r?'≈ '+fmt(Math.round(y*r))+' VND / cái':''},true);
+function fpSync(){const F=$('#fp'),V=$('#fpv'),R=$('#frt');if(!F||!V||!R)return;const r=num(R.value);if(V.dataset.src==='v'){const v=num(V.value);if(r&&v)F.value=fmtY(Math.round(v/r*100)/100)}else{const y=numY(F.value);V.value=y&&r?fmt(Math.round(y*r)):''}}
+document.addEventListener('input',e=>{const t=e.target;if(!t||!['fp','frt','fpv'].includes(t.id))return;const F=$('#fp'),V=$('#fpv'),R=$('#frt');if(!F||!V||!R)return;const r=num(R.value);
+  if(t.id==='fpv'){const v=num(V.value);if(r&&v){const y=Math.round(v/r*100)/100;F.value=fmtY(y);V.dataset.src='v';try{live()}catch(e){}}else if(!v)F.value='';const h=$('#fpvh');if(h)h.textContent=r?'Đã tự tính ra giá ¥ theo tỷ giá':'Cần nhập tỷ giá để quy ra ¥'}
+  else{if(t.id==='frt'&&document.activeElement!==F&&V.dataset.src==='v'){const v=num(V.value);if(r&&v)F.value=fmtY(Math.round(v/r*100)/100);return}const y=numY(F.value);V.value=y&&r?fmt(Math.round(y*r)):''}
+  V.dataset.src=t.id==='fpv'?'v':(t.id==='fp'?'y':V.dataset.src||'')},true);
 function pvn(p){if(!p||!p.price)return 0;if(p._pv)return p._pv;const r=lastRate();return r?Math.round(p.price*r):0}
 function pn(p){return p&&(p.note||p._fn)||''}
 function fillNotes(){const seen={},sr={};for(const p of Object.values(S.prods))p._pv=0;for(const m of S.moves){if(m.type==='in'&&m.rate&&!sr[m.key]){sr[m.key]=1;const p=S.prods[m.key];if(p&&p.price)p._pv=Math.round(p.price*m.rate)}if(m.type==='in'&&m.note&&!seen[m.key]){seen[m.key]=1;const p=S.prods[m.key];if(p&&!p.note)p._fn=m.note}}}
