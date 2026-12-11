@@ -84,7 +84,7 @@ h1{font-size:clamp(28px,6vw,40px);line-height:1.05;margin:0;font-weight:800}
 .cat.cKPC[aria-pressed=true],.cat.cBCC[aria-pressed=true],.cat.cECC[aria-pressed=true]{background:#8a5a00;border-color:#8a5a00;color:#fff}
 .cat.cKPM[aria-pressed=true],.cat.cBCM[aria-pressed=true],.cat.cECM[aria-pressed=true]{background:#0b7a3e;border-color:#0b7a3e;color:#fff}
 .ctag{display:inline-block;font-size:12px;font-weight:800;padding:1px 8px;border-radius:5px;margin:2px 0;color:#fff;background:#555}
-.ctag.cKPC,.ctag.cBCC,.ctag.cECC{background:#8a5a00}.ctag.cPKK{background:#00838f}.ctag.cVK{background:#6a1b9a}.ctag.cDK{background:#00838f}.cat.cVK[aria-pressed=true]{background:#6a1b9a;border-color:#6a1b9a;color:#fff}.cat.cDK[aria-pressed=true]{background:#00838f;border-color:#00838f;color:#fff}.ctag.cKPM,.ctag.cBCM,.ctag.cECM{background:#0b7a3e}
+.ctag.cKPC,.ctag.cBCC,.ctag.cECC{background:#8a5a00}.ctag.cPKK{background:#00838f}.ctag.cTLK{background:#5d4037}.ctag.cVK{background:#6a1b9a}.ctag.cDK{background:#00838f}.cat.cVK[aria-pressed=true]{background:#6a1b9a;border-color:#6a1b9a;color:#fff}.cat.cDK[aria-pressed=true]{background:#00838f;border-color:#00838f;color:#fff}.ctag.cKPM,.ctag.cBCM,.ctag.cECM{background:#0b7a3e}
 .hist{display:flex;flex-wrap:wrap;gap:6px;width:100%;margin-top:6px}.hist:empty{display:none}.hist b{font-size:13px;color:var(--mut);width:100%}.hist button{border:1.5px solid var(--rule);background:var(--card);border-radius:8px;padding:4px 10px;min-height:36px;font:inherit;font-size:14px;font-weight:700;color:inherit}.hist button.x{color:var(--mut);font-weight:600}
 .sug{display:grid;gap:0;margin-top:4px;border:1.5px solid var(--ink);border-radius:10px;overflow:hidden;background:var(--card);width:100%}.sug[hidden]{display:none}
 .sug button{display:block;text-align:left;border:0;border-bottom:1px solid var(--rule);background:var(--card);padding:8px 12px;min-height:44px;font:inherit;color:inherit}.sug button:last-child{border-bottom:0}.sug button:active{background:var(--inbg)}.sug b{font-family:"Roboto Mono",ui-monospace,monospace;font-size:15px}.sug small{display:block;color:var(--mut);font-size:12px}
@@ -351,7 +351,7 @@ const num=v=>Number(String(v??'').replace(/[^\d]/g,''))||0;
 const fmt=n=>Math.round(n||0).toLocaleString('vi-VN');
 const pad2=n=>String(n).padStart(2,'0');
 /* danh mục hàng: cùng mã nhưng cũ/mới tính tồn kho riêng */
-const CATS=[['','Phụ tùng'],['KPC','Kim phun cũ'],['KPM','Kim phun mới'],['BCC','Bơm cao áp cũ'],['BCM','Bơm cao áp mới'],['ECC','ECU cũ'],['ECM','ECU mới'],['PKK','Phụ kiện kim phun']];
+const CATS=[['','Phụ tùng'],['KPC','Kim phun cũ'],['KPM','Kim phun mới'],['BCC','Bơm cao áp cũ'],['BCM','Bơm cao áp mới'],['ECC','ECU cũ'],['ECM','ECU mới'],['PKK','Phụ kiện kim phun'],['TLK','Tools & vật dụng làm kim phun']];
 const catName=c=>(CATS.find(x=>x[0]===(c||''))||CATS[0])[1];
 const catOf=k=>String(k||'').split('_')[1]||'';
 const pkey=(code,cat)=>{const k=key(code);return k&&cat?k+'_'+cat:k};
@@ -1817,7 +1817,7 @@ function thDlg(){const M=$('#menu'),t=thGet();
       M.querySelectorAll('[data-pal]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.pal===t2.pal));M.querySelectorAll('[data-mode]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.mode===t2.mode))}};
   try{M.showModal()}catch(e){}}
 document.getElementById('thB').onclick=thDlg;
-const APPV='8.7';/* số phiên bản phần mềm */
+const APPV='8.8';/* số phiên bản phần mềm */
 {let v=APPV;try{if(window.NativeApp&&window.NativeApp.version)v=window.NativeApp.version()||APPV}catch(e){}const el=document.getElementById('ver');if(el)el.textContent='v'+v}
 const NN={ready:false,seen:new Set(),debt:{},n:0};
 function notify(title,text){try{if(window.NativeNotify)window.NativeNotify.show(100+(NN.n++%400),title,text)}catch(e){}}
