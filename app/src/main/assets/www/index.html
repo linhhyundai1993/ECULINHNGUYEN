@@ -102,6 +102,8 @@ mark{background:#ffe066;color:#111;border-radius:3px;padding:0 1px}.rows li.sr.h
 .sr-bot .qbtn .qin{margin-top:0;min-height:40px;padding:0 12px}
 .rows li.sr.zero{opacity:.75}
 .rows .c.code{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cam.pulse{box-shadow:0 0 0 4px var(--in);transition:box-shadow .3s}
+.fqh{font-weight:600;color:var(--in)}.fqh b{font-size:18px}
 .okb{padding:22px 20px 18px;text-align:center}.okb h3{margin:8px 0 12px;font-size:21px}
 .okic{width:64px;height:64px;margin:0 auto;border-radius:50%;background:#2e7d32;color:#fff;display:grid;place-items:center;font-size:36px;font-weight:900;box-shadow:0 4px 14px #2e7d3255}.okic.o{background:var(--out);box-shadow:0 4px 14px #c6282855}
 .okd{text-align:left;border:1px solid var(--rule);border-radius:12px;overflow:hidden;margin-bottom:14px}.okr{display:flex;justify-content:space-between;gap:10px;padding:8px 12px;border-bottom:1px solid var(--rule);font-size:15px}.okr:last-child{border-bottom:0}.okr span{color:var(--mut)}.okr b{text-align:right}
@@ -768,7 +770,7 @@ function drawForm(){S.catNeed=false;S.pay='ok';
     <div class="full pc" id="pc" hidden></div><div class="full have" id="have"></div>
     <div><label for="fn">Tên hàng</label><input id="fn" placeholder="vd: Béc phun"></div>
     <div><label for="fb">Hãng</label><input id="fb" placeholder="Bosch / Denso / Delphi"></div><div class="full bchips" id="fbc"></div>
-    <div><label for="fq">Số lượng ${out?'xuất':'nhập'}</label><input id="fq" type="number" inputmode="numeric" min="0" step="1" value="0" required></div>
+    <div><label for="fq">Số lượng ${out?'xuất':'nhập'} <span id="fqHave" class="fqh"></span></label><input id="fq" type="number" inputmode="numeric" min="0" step="1" value="0" required><div id="fqAfter" class="sub" style="font-weight:700"></div></div>
     <div><label for="fdt">Ngày ${out?'xuất':'nhập'} hàng</label><input id="fdt" type="date" value="${ymd(new Date())}" max="${ymd(new Date())}" required></div>
     ${out?`<div class="full"><label for="fk">Tên khách hàng</label><input id="fk" placeholder="vd: Anh Hùng – Garage Đức Phát" autocomplete="off"><datalist id="custs">${[...new Set(S.moves.filter(m=>m.cust).map(m=>m.cust))].slice(0,200).map(c=>`<option value="${esc(c)}">`).join('')}</datalist></div>`:''}
     ${out?'':'<div><label for="fp">Giá nhập 1 cái (RMB ¥)</label><input id="fp" inputmode="decimal" placeholder="0"></div><div><label for="frt">Tỷ giá ngày nhập: 1 ¥ = ? VND</label><input id="frt" class="vnd" inputmode="numeric" placeholder="vd: 3.969" value="'+(lastRate()?fmt(lastRate()):'')+'" data-auto="1"><div id="brt" class="sub"></div></div>'}
@@ -871,6 +873,8 @@ function simCodes(code){const k=key(code);if(!k)return [];const dg=k.replace(/[A
 function live(){
   const out=S.tab==='out',k=pkey($('#fc').value,S.cat),p=S.prods[k],have=p?p.qty:0,q=Math.max(0,parseInt($('#fq').value)||0);
   drawPc();drawBrands();const H=$('#have');
+  {const fh=$('#fqHave'),fa=$('#fqAfter');if(fh){fh.innerHTML=p?'– đang có <b>'+fmt(have)+'</b> cái':(k&&S.catSet?'– mã mới':'');}
+   if(fa){fa.innerHTML=p&&q>0?(out?(have-q<0?'<span style="color:var(--out)">Không đủ: chỉ còn '+fmt(have)+' cái</span>':'Sau khi xuất còn <b>'+fmt(have-q)+'</b> cái'):'Sau khi nhập có <b>'+fmt(have+q)+'</b> cái'):''}}
   if(k&&S.catNeed)H.innerHTML='<span class="warn">Chọn Cũ hoặc Mới ở trên trước khi lưu</span>';
   else if(!k)H.innerHTML='<span>Nhập hoặc chụp mã để xem tồn kho</span>';
   else{
@@ -1359,6 +1363,8 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-qin]');if(
 document.addEventListener('click',e=>{const b=e.target.closest('[data-qout]');if(!b)return;e.stopPropagation();e.preventDefault();if(!b.disabled)quickOut(b.dataset.qout)},true);
 /* xuất nhanh ngay từ danh sách tồn kho */
 /* cửa sổ nhỏ báo nhập / xuất thành công, bấm OK để đóng */
+/* lưu xong: quay lên chỗ quét mã bằng camera */
+function backToScan(){const b=$('#scanB');if(!b)return;const top=b.getBoundingClientRect().top+scrollY-110;scrollTo({top:Math.max(0,top),behavior:'smooth'});b.classList.add('pulse');setTimeout(()=>b.classList.remove('pulse'),1600)}
 function okBox(mv){const M=$('#menu');try{if(M.open)M.close()}catch(e){}const out=mv.type==='out',p=S.prods[mv.key]||{},d=debtOf(mv);
   const row=(a,b)=>`<div class="okr"><span>${a}</span><b>${b}</b></div>`;
   M.innerHTML=`<div class="okb"><div class="okic ${out?'o':''}">✓</div><h3>${mv.qty===0?'Đã lưu mã hàng':out?'Xuất hàng thành công':'Nhập hàng thành công'}</h3>
@@ -1368,8 +1374,9 @@ function okBox(mv){const M=$('#menu');try{if(M.open)M.close()}catch(e){}const ou
         :(mv.price?row('Giá nhập',fmtY(mv.price)+' ¥ / cái'):'')}
    ${row('Tồn kho còn','<span style="font-size:20px">'+fmt(mv.after)+'</span> cái')}${row('Ngày',esc(dmy(mv.ts)))}</div>
    ${row('Danh mục','<b style="color:var(--in)">'+esc(catName(catOf(mv.key)))+'</b>')}
-   <button type="button" class="go okbtn" data-m="ok">OK</button><button type="button" class="ghost" data-m="mvc" style="width:100%;margin-top:8px">Sai danh mục? Chuyển sang danh mục khác</button></div>`;
-  M.onclick=e=>{if(e.target.closest('[data-m=mvc]')){M.close();moveCat(mv.key);return}if(e.target.closest('[data-m=ok]')||e.target===M)M.close()};try{M.showModal()}catch(e){M.setAttribute('open','')}
+   <button type="button" class="go okbtn" data-m="ok">OK – quét mã tiếp</button><div style="display:flex;gap:8px;margin-top:8px"><button type="button" class="ghost" data-m="ed" style="flex:1">Sửa số lượng</button><button type="button" class="ghost" data-m="mvc" style="flex:1">Đổi danh mục</button></div></div>`;
+  M.onclick=e=>{if(e.target.closest('[data-m=mvc]')){M.close();moveCat(mv.key);return}if(e.target.closest('[data-m=ed]')){M.close();editMove(mv.id);return}
+    if(e.target.closest('[data-m=ok]')||e.target===M){M.close();backToScan()}};try{M.showModal()}catch(e){M.setAttribute('open','')}
   try{navigator.vibrate&&navigator.vibrate(40)}catch(e){}setTimeout(()=>{try{M.querySelector('.okbtn').focus()}catch(e){}},50)}
 function quickOut(k){const p=S.prods[k];if(!p)return;const M=$('#menu');let pay='ok';
   const custs=[...new Set(S.moves.filter(m=>m.cust).map(m=>m.cust.trim()))].slice(0,200);
@@ -1832,7 +1839,7 @@ function thDlg(){const M=$('#menu'),t=thGet();
       M.querySelectorAll('[data-pal]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.pal===t2.pal));M.querySelectorAll('[data-mode]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.mode===t2.mode))}};
   try{M.showModal()}catch(e){}}
 document.getElementById('thB').onclick=thDlg;
-const APPV='8.9';/* số phiên bản phần mềm */
+const APPV='9.0';/* số phiên bản phần mềm */
 {let v=APPV;try{if(window.NativeApp&&window.NativeApp.version)v=window.NativeApp.version()||APPV}catch(e){}const el=document.getElementById('ver');if(el)el.textContent='v'+v}
 const NN={ready:false,seen:new Set(),debt:{},n:0};
 function notify(title,text){try{if(window.NativeNotify)window.NativeNotify.show(100+(NN.n++%400),title,text)}catch(e){}}
