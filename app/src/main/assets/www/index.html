@@ -90,6 +90,8 @@ h1{font-size:clamp(28px,6vw,40px);line-height:1.05;margin:0;font-weight:800}
 .sug button{display:block;text-align:left;border:0;border-bottom:1px solid var(--rule);background:var(--card);padding:8px 12px;min-height:44px;font:inherit;color:inherit}.sug button:last-child{border-bottom:0}.sug button:active{background:var(--inbg)}.sug b{font-family:"Roboto Mono",ui-monospace,monospace;font-size:15px}.sug small{display:block;color:var(--mut);font-size:12px}
 .rows li.dhead{display:block;cursor:default;border:0;padding:14px 4px 2px;font-size:13px;font-weight:800;color:var(--in);text-transform:uppercase;letter-spacing:.04em}.seg button[data-ss][aria-selected=true]{background:var(--brand);border-color:var(--brand);color:#fff}
 [hidden]{display:none!important}
+#pStock.searching #sf,#pStock.searching #ssort,#pStock.searching #scat,#pStock.searching #sbr,#pStock.searching #sacts,#pStock.searching #sh1{display:none}
+mark{background:#ffe066;color:#111;border-radius:3px;padding:0 1px}.rows li.sr.hit{border-color:#f2a900;box-shadow:0 0 0 2px #f2a90066}
 .rows li.sr{display:block;padding:12px 10px;margin:8px 0;background:var(--card);border:1px solid var(--rule);border-radius:14px;box-shadow:0 1px 4px #0f3d6e10}
 .sr-top{display:flex;gap:10px;align-items:flex-start}.sr-top .thumb{width:58px;height:58px;flex:none}
 .sr-main{flex:1;min-width:0}.sr-code{white-space:normal;overflow-wrap:anywhere;font-size:18px;font-weight:800;letter-spacing:-.02em;word-spacing:-.18em;line-height:1.2;font-family:system-ui,'Roboto',sans-serif!important;font-variant-numeric:tabular-nums}
@@ -262,7 +264,8 @@ input.code{font-size:15px;font-weight:700}
   <div class="seg" id="sf"><button type="button" data-sf="all" aria-selected="true">Tất cả</button><button type="button" data-sf="low" id="sfLow">Sắp hết hàng</button></div>
   <div class="seg" id="ssort"><button type="button" data-ss="code" aria-selected="true">Xếp theo mã</button><button type="button" data-ss="date">Theo ngày nhập mới</button></div>
   <div class="cats" id="scat" style="margin-bottom:8px"></div><div class="cats" id="sbr" style="margin-bottom:12px"></div>
-  <div class="bar">
+  <div id="sres" class="sub" style="font-weight:800;color:var(--in);margin:4px 0" hidden></div>
+  <div class="bar" id="sacts">
     <button class="ghost" id="xlsB" type="button">Xuất Excel</button>
     <button class="ghost" id="repB" type="button">Báo cáo tháng</button>
     <button class="ghost" id="bk" type="button">Sao lưu / Khôi phục</button>
@@ -1133,9 +1136,10 @@ function drawStock(){const L=lastInMap();{const n=Object.values(S.prods).filter(
   {const sc=$('#scat');if(sc)sc.innerHTML=[['*','Mọi danh mục']].concat(CATS).map(([c,n])=>{const cnt=c==='*'?Object.keys(S.prods).length:Object.keys(S.prods).filter(k=>catOf(k)===c).length;return `<button type="button" class="cat c${c==='*'?'':c}" data-scat="${c}" aria-pressed="${SC2===c}">${n} (${cnt})</button>`}).join('')}
   {const bs={};for(const p of Object.values(S.prods)){const b=(p.brand||'').trim();if(b)bs[b]=(bs[b]||0)+1}const el=$('#sbr');
    if(el)el.innerHTML=Object.keys(bs).length?[['*','Mọi hãng']].concat(Object.keys(bs).sort().map(b=>[b,b+' ('+bs[b]+')'])).map(([b,n])=>`<button type="button" class="cat" data-sbr="${esc(b)}" aria-pressed="${SB===b}">${esc(n)}</button>`).join(''):''}
-  const q=$('#q').value.trim(),ps=Object.entries(S.prods).filter(([k,p])=>match(p,q)&&(SF!=='low'||p.qty<LOW)&&(SC2==='*'||catOf(k)===SC2)&&(SB==='*'||(p.brand||'').trim()===SB)).sort((a,b)=>SS==='date'?((L[b[0]]||b[1].created||0)-(L[a[0]]||a[1].created||0)):SF==='low'?a[1].qty-b[1].qty:a[1].code.localeCompare(b[1].code));
+  const q=$('#q').value.trim(),ps=Object.entries(S.prods).filter(([k,p])=>match(p,q)&&(SF!=='low'||p.qty<LOW)&&(SC2==='*'||catOf(k)===SC2)&&(SB==='*'||(p.brand||'').trim()===SB))/* đang tìm: mã khớp sớm nhất lên đầu */.sort((a,b)=>q&&key(q)?((key(a[1].code).indexOf(key(q))+1||99)-(key(b[1].code).indexOf(key(q))+1||99))||a[1].code.localeCompare(b[1].code):SS==='date'?((L[b[0]]||b[1].created||0)-(L[a[0]]||a[1].created||0)):SF==='low'?a[1].qty-b[1].qty:a[1].code.localeCompare(b[1].code));
+  {const on=!!q;$('#pStock').classList.toggle('searching',on);const r=$('#sres');r.hidden=!on;if(on)r.textContent='Tìm thấy '+ps.length+' mã chứa “'+q+'”'+(SC2!=='*'||SB!=='*'||SF!=='all'?' (đang lọc thêm danh mục/hãng)':'')}
   document.querySelectorAll('#ssort button').forEach(x=>x.setAttribute('aria-selected',x.dataset.ss===SS));let lastD='';
-  $('#list').innerHTML=ps.length?ps.map(([k,p])=>{let h='';if(SS==='date'){const t=L[k]||p.created||0,d=t?dmy(t):'Chưa có ngày nhập';if(d!==lastD){lastD=d;h=`<li class="dhead">Nhập ngày ${esc(d)}</li>`}}return h+stockRow(k,p,L)}).join('')
+  $('#list').innerHTML=ps.length?ps.map(([k,p])=>{let h='';if(SS==='date'){const t=L[k]||p.created||0,d=t?dmy(t):'Chưa có ngày nhập';if(d!==lastD){lastD=d;h=`<li class="dhead">Nhập ngày ${esc(d)}</li>`}}return h+stockRow(k,p,L,false,q)}).join('')
     :`<li class="empty" style="display:block;cursor:default">${q?'Không tìm thấy mã “'+esc(q)+'”':'Kho đang trống. Vào tab Nhập hàng để thêm.'}</li>`;
 }
 function payTag(m){const d=debtOf(m);
@@ -1216,18 +1220,28 @@ function openDetail(k){
   dlgShow('d:'+k,()=>openDetail(k))
 }
 /* một dòng hàng trong Tồn kho: mã số một dòng, số tồn to bên phải, giá và nút ở hàng dưới */
-function stockRow(k,p,L,sr){return `<li data-k="${esc(k)}" class="sr${p.qty<=0?' zero':''}"${sr?` data-s="${esc((p.code+' '+k+' '+(p.name||'')+' '+(p.brand||'')).toLowerCase())}"`:''}>
-  <div class="sr-top">${imgTag(k)}<div class="sr-main"><div class="sr-code code">${esc(p.code).replace(/ /g,"\u2009")}</div>
+/* tô màu đoạn khớp với chữ đang tìm (bỏ qua dấu cách trong mã) */
+function hl(t,q){t=String(t||'');q=String(q||'').trim();if(!q)return esc(t);const k=key(q),idx=[],cs=[];
+  for(let i=0;i<t.length;i++){const c=t[i].toUpperCase();if(/[0-9A-Z]/.test(c)){cs.push(c);idx.push(i)}}
+  let a=-1,b=-1;const j=k?cs.join('').indexOf(k):-1;if(j>=0){a=idx[j];b=idx[j+k.length-1]+1}else{const i2=t.toLowerCase().indexOf(q.toLowerCase());if(i2>=0){a=i2;b=i2+q.length}}
+  return a<0?esc(t):esc(t.slice(0,a))+'<mark>'+esc(t.slice(a,b))+'</mark>'+esc(t.slice(b))}
+function stockRow(k,p,L,sr,q){return `<li data-k="${esc(k)}" class="sr${p.qty<=0?' zero':''}"${sr?` data-s="${esc((p.code+' '+k+' '+(p.name||'')+' '+(p.brand||'')).toLowerCase())}"`:''}>
+  <div class="sr-top">${imgTag(k)}<div class="sr-main"><div class="sr-code code">${hl(p.code,q).replace(/ (?![^<]*>)/g,"\u2009")}</div>
     <div class="sr-tags">${catTag(k)}${p.qty<LOW?'<span class="low">Sắp hết</span>':''}${p.brand?'<span class="sbrand">'+esc(p.brand)+'</span>':''}</div>
-    <div class="n sr-name">${esc(p.name||'Chưa có tên')}</div></div>
+    <div class="n sr-name">${p.name?hl(p.name,q):'Chưa có tên'}</div></div>
     <div class="sr-q"><b class="${p.qty<LOW?'lowq':''}">${fmt(p.qty)}</b><small>cái</small></div></div>
   <div class="sr-bot"><div class="n sr-pr">${p.price?'Nhập <b>'+fmtY(p.price)+' ¥</b>':'Chưa có giá nhập'}<br>${p.sell?'Bán <b>'+fmt(p.sell)+' VND</b>':'Chưa có giá bán'}<br><span style="font-size:12px">${lastInTxt(L,k)}</span></div>
     <span class="qbtn"><button type="button" class="qin" data-qin="${esc(k)}">+ Nhập</button><button type="button" class="qin qout" data-qout="${esc(k)}"${p.qty>0?'':' disabled'}>− Xuất</button></span></div></li>`}
 function listDlg(title,ps,sub,reopen){const D=$('#dlg'),L=lastInMap();
   D.innerHTML=`<div class="dh"><div><h2>${esc(title)}</h2><div style="color:var(--mut);font-size:14px">${sub}</div></div><button class="x" data-a="close" aria-label="Đóng">×</button></div>
-  <div class="db"><input id="dq" type="search" placeholder="Tìm mã hoặc tên hàng…" autocomplete="off"><ul class="rows" id="dl">${ps.map(([k,p])=>stockRow(k,p,L,true)).join('')||'<li class="empty" style="display:block">Không có mã nào.</li>'}</ul></div>`;
+  <div class="db"><input id="dq" type="search" placeholder="Tìm mã hoặc tên hàng…" autocomplete="off"><div id="dqn" class="sub" style="font-weight:700;color:var(--in)"></div><ul class="rows" id="dl">${ps.map(([k,p])=>stockRow(k,p,L,true)).join('')||'<li class="empty" style="display:block">Không có mã nào.</li>'}</ul></div>`;
   D.onclick=e=>{const a=e.target.closest('[data-a]');if(a&&a.dataset.a==='close'){D.close();return}const li=e.target.closest('li[data-k]');if(li)openDetail(li.dataset.k)};
-  $('#dq').oninput=()=>{const q=$('#dq').value.trim().toLowerCase(),qk=key(q).toLowerCase();D.querySelectorAll('#dl li[data-s]').forEach(li=>{const t=li.dataset.s;li.hidden=!!q&&!t.includes(q)&&!(qk&&t.replace(/[^a-z0-9]/g,'').includes(qk))})};
+  $('#dq').oninput=()=>{const raw=$('#dq').value.trim(),q=raw.toLowerCase(),qk=key(q).toLowerCase(),UL=D.querySelector('#dl');if(!UL)return;const hits=[];
+    UL.querySelectorAll('li[data-s]').forEach(li=>{const t=li.dataset.s,ok=!q||t.includes(q)||(qk&&t.replace(/[^a-z0-9]/g,'').includes(qk));li.hidden=!ok;li.classList.toggle('hit',!!q&&ok);
+      const pk=li.dataset.k,p=S.prods[pk];if(p){const c=li.querySelector('.sr-code'),n=li.querySelector('.sr-name');if(c)c.innerHTML=hl(p.code,raw).replace(/ (?![^<]*>)/g,'\u2009');if(n&&p.name)n.innerHTML=hl(p.name,raw)}
+      if(ok&&q)hits.push([li,p?(key(p.code).toLowerCase().indexOf(qk)+1||99):99])});
+    hits.sort((a,b)=>a[1]-b[1]).reverse().forEach(([li])=>UL.prepend(li));const sc=D.querySelector('.db')||D;try{sc.scrollTop=0;D.scrollTop=0}catch(e){}
+    const cnt=D.querySelector('#dqn');if(cnt)cnt.textContent=q?('Tìm thấy '+hits.length+' mã'):''};
   dlgShow('l:'+title,reopen||null)}
 const sortedProds=()=>Object.entries(S.prods).sort((a,b)=>a[1].code.localeCompare(b[1].code));
 $('#stA').onclick=()=>listDlg('Danh sách mã hàng',sortedProds(),Object.keys(S.prods).length+' mã hàng. Chạm vào mã để xem chi tiết, đổi ảnh.',()=>$('#stA').onclick());
@@ -1737,7 +1751,7 @@ function attachSug(inp,src){if(!inp||inp.dataset.sug)return;inp.dataset.sug=1;in
     inp.dispatchEvent(new Event('input',{bubbles:true}));box.hidden=true;inp.dispatchEvent(new Event('change',{bubbles:true}));inp.blur()})}
 attachSug($('#q'),sugCodes);attachSug($('#q2'),sugCodes);
 /* ---------- thông báo ra điện thoại ---------- */
-const APPV='8.0';/* số phiên bản phần mềm */
+const APPV='8.1';/* số phiên bản phần mềm */
 {let v=APPV;try{if(window.NativeApp&&window.NativeApp.version)v=window.NativeApp.version()||APPV}catch(e){}const el=document.getElementById('ver');if(el)el.textContent='v'+v}
 const NN={ready:false,seen:new Set(),debt:{},n:0};
 function notify(title,text){try{if(window.NativeNotify)window.NativeNotify.show(100+(NN.n++%400),title,text)}catch(e){}}
